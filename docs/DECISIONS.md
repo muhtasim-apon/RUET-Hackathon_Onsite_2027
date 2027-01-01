@@ -102,7 +102,7 @@ All 13 mistakes of `gpt-6-luna` were the same: it did not count the price in a B
 
 ## 15. Officers' corrections: strong for the same account, a warning for similar cases
 **Same account:** the correction joins the signs and can change the next decision. It takes three signs of fraud to outweigh the account's own bank, which knows its customer, and two to outweigh another bank. Accounts are sold to criminals, so strong signs must win.
-**Similar case** (same decision, same matter, same kinds of signs, and the officer's bank is part of it): the correction is shown as a doubt, the case is marked unsure, and a sure decision is recorded as only suspected. It does not stop a freeze.
+**Similar case** (same decision, same matter, at least half of the kinds of signs in common, and the officer's bank is part of it): the correction is shown as a doubt, the case is marked unsure, and a sure decision is recorded as only suspected. It does not stop a freeze.
 **Privacy:** only the officer's own bank and the admin can read the officer's words.
 **Rejected:** changing thresholds automatically. One mistake would then change every later decision.
 **Limit:** "similar" compares the kinds of signs, not the story.

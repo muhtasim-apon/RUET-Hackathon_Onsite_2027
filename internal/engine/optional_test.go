@@ -107,7 +107,9 @@ func TestCorrectionIsShownInASimilarCase(t *testing.T) {
 	w.correct(bcb, why)
 	w.Account("BC-9003", "BCB", "PERSONAL", "C-903")
 	w.Account("NB-9004", "NEON", "PERSONAL", "C-904")
-	w.Pay("TX-9000002", "BC-9003", "NB-9004", 20000, opens.Add(-5*time.Minute))
+	w.Account("BC-9005", "BCB", "PERSONAL", "C-905")
+	w.Pay("TX-9000003", "BC-9005", "NB-9004", 3000, opens.Add(-6*time.Minute))
+	w.Pay("TX-9000002", "BC-9003", "NB-9004", 20000, opens.Add(-5*time.Minute)) // one sign more than in the first case
 	w.reportOf("MSG-903", "C-903", "BC-9003", "I did not make payment TX-9000002")
 	w.eventually("the money of the second case is frozen", func() bool {
 		d := w.caseOf(2)

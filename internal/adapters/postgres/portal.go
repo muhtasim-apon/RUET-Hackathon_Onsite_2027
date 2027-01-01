@@ -337,13 +337,15 @@ func (s *Store) CorrectionsFor(ctx context.Context, account string) ([]Correctio
 }
 
 // SimilarCorrections returns corrections of the same choice in other cases about the
-// same matter with the same kinds of signs, made by officers of a bank in this case.
+// same matter that share at least half of the kinds of signs, made by officers of a bank in this case.
 func (s *Store) SimilarCorrections(ctx context.Context, caseID int64, choice, matter string, signs []string) ([]Correction, error) {
 	return collect[Correction](ctx, s, `
+		WITH now AS (SELECT `+kindsOf(`$4::text[]`)+` AS signs)
 		SELECT k.id, k.bank, k.reason, k.pattern->>'choice' AS choice
-		FROM corrections k JOIN decisions d ON d.id = k.decision_id
+		FROM now, corrections k JOIN decisions d ON d.id = k.decision_id
 		WHERE d.case_id <> $1 AND k.pattern->>'choice' = $2 AND k.pattern->>'matter' = $3
-		  AND k.pattern->'signs' = `+kindsOf(`$4::text[]`)+`
+		  AND 2 * (SELECT count(*) FROM jsonb_array_elements_text(k.pattern->'signs') s WHERE now.signs ? s)
+		      >= greatest(jsonb_array_length(k.pattern->'signs'), jsonb_array_length(now.signs))
 		  AND k.bank IN (SELECT bank FROM case_banks WHERE case_id = $1) ORDER BY k.id DESC LIMIT 2`, caseID, choice, matter, signs)
 }
 
