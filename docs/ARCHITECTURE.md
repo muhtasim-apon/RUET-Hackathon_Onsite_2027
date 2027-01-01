@@ -125,4 +125,4 @@ Every run-owned table carries `run_uid`.
 
 ## Deployment
 
-One Docker image (Go binary plus built React files) on an always-on Render web service with Render Postgres. Health check at `/healthz`. Migrations run at start-up under a database lock. During a deploy two copies may overlap, which the job leases already handle.
+One Docker image (Go binary plus built React files) on a free Render web service with free Render Postgres, in Singapore. The service sleeps after 15 minutes without requests and takes about a minute to wake, so wake it with `/healthz` before a run. The portal is also on Vercel, which passes `/api` on to Render (`web/vercel.json`), so the browser sees one site and the session cookie works. Health check at `/healthz`. Migrations run at start-up under a database lock. During a deploy two copies may overlap, which the job leases already handle.
