@@ -244,8 +244,8 @@ func (s *Store) CaseDetail(ctx context.Context, id int64, bank string) (*CaseDet
 		WHERE case_id = $1 OR case_id IS NULL AND (run_uid, message_id) IN (SELECT run_uid, message_id FROM messages WHERE case_id = $1) ORDER BY id`, id)
 	d.Decisions, problems[2] = collect[DecisionRow](ctx, s, `
 		SELECT id, choice, certainty, reason, signals_for, signals_against, evidence, documents, doubts, rejected_alternative, city_at,
-		       (SELECT k.reason FROM corrections k WHERE k.decision_id = d.id ORDER BY k.id DESC LIMIT 1) AS correction
-		FROM decisions d WHERE case_id = $1 ORDER BY id`, id)
+		       (SELECT k.reason FROM corrections k WHERE k.decision_id = d.id AND ($2 = '' OR k.bank = $2) ORDER BY k.id DESC LIMIT 1) AS correction
+		FROM decisions d WHERE case_id = $1 ORDER BY id`, id, bank)
 	d.Edges, problems[3] = collect[EdgeRow](ctx, s, `
 		SELECT t.ref, t.city_at, t.amount, e.stolen_amount AS stolen, COALESCE(t.from_account, '') AS from_account, t.from_bank,
 		       COALESCE(t.to_account, '') AS to_account, t.to_bank, e.depth
@@ -299,18 +299,29 @@ func (s *Store) RemoveNotice(ctx context.Context, u User, id int64) (bool, error
 	return tag.RowsAffected() == 1, err
 }
 
-// Correct records that an officer finds a decision wrong. It reports false when the
-// decision does not belong to a case of the officer's bank.
+// Correct records that an officer finds a decision wrong, with what we need to find
+// similar decisions later: the accounts it was about, the matter and the kinds of
+// signs. It reports false when the case does not concern the officer's bank.
 func (s *Store) Correct(ctx context.Context, u User, decisionID int64, reason string) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
+		WITH trail AS (
+			SELECT a.account_id, position(a.account_id IN d.reason) > 0 AS named
+			FROM case_accounts a JOIN decisions d ON d.case_id = a.case_id WHERE d.id = $1)
 		INSERT INTO corrections (decision_id, bank, user_id, reason, pattern)
-		SELECT d.id, $2, $3, $4, jsonb_build_object('choice', d.choice, 'accounts',
-		       (SELECT COALESCE(jsonb_agg(a.account_id), '[]') FROM case_accounts a WHERE a.case_id = d.case_id AND a.bank = $2))
-		FROM decisions d JOIN case_banks b ON b.case_id = d.case_id AND b.bank = $2 WHERE d.id = $1`, decisionID, u.Bank, u.ID, reason)
+		SELECT d.id, $2, $3, $4, jsonb_build_object('choice', d.choice, 'matter', c.matter, 'signs', `+kindsOf(`d.signals_for`)+`,
+		       'accounts', (SELECT COALESCE(jsonb_agg(account_id), '[]') FROM trail WHERE named OR NOT EXISTS (SELECT 1 FROM trail WHERE named)))
+		FROM decisions d JOIN cases c ON c.id = d.case_id JOIN case_banks b ON b.case_id = d.case_id AND b.bank = $2
+		WHERE d.id = $1`, decisionID, u.Bank, u.ID, reason)
 	return tag.RowsAffected() == 1, err
 }
 
-// Correction is what an officer taught us about an account.
+// kindsOf turns signs into their kinds: the same words, whatever the amounts are.
+func kindsOf(signs string) string {
+	return `(SELECT COALESCE(jsonb_agg(DISTINCT regexp_replace(s, '[0-9]+', '#', 'g')), '[]')
+		FROM unnest(` + signs + `) s WHERE s NOT LIKE 'an officer of %')`
+}
+
+// Correction is what an officer taught us about a decision.
 type Correction struct {
 	ID     int64
 	Bank   string
@@ -318,11 +329,22 @@ type Correction struct {
 	Choice string
 }
 
-// CorrectionsFor returns officers' corrections about an account at their own bank.
-func (s *Store) CorrectionsFor(ctx context.Context, account, bank string) ([]Correction, error) {
+// CorrectionsFor returns officers' corrections of decisions about an account.
+func (s *Store) CorrectionsFor(ctx context.Context, account string) ([]Correction, error) {
 	return collect[Correction](ctx, s, `
 		SELECT id, bank, reason, pattern->>'choice' AS choice FROM corrections
-		WHERE bank = $2 AND pattern->'accounts' ? $1 ORDER BY id DESC LIMIT 3`, account, bank)
+		WHERE pattern->'accounts' ? $1 ORDER BY id DESC LIMIT 3`, account)
+}
+
+// SimilarCorrections returns corrections of the same choice in other cases about the
+// same matter with the same kinds of signs, made by officers of a bank in this case.
+func (s *Store) SimilarCorrections(ctx context.Context, caseID int64, choice, matter string, signs []string) ([]Correction, error) {
+	return collect[Correction](ctx, s, `
+		SELECT k.id, k.bank, k.reason, k.pattern->>'choice' AS choice
+		FROM corrections k JOIN decisions d ON d.id = k.decision_id
+		WHERE d.case_id <> $1 AND k.pattern->>'choice' = $2 AND k.pattern->>'matter' = $3
+		  AND k.pattern->'signs' = `+kindsOf(`$4::text[]`)+`
+		  AND k.bank IN (SELECT bank FROM case_banks WHERE case_id = $1) ORDER BY k.id DESC LIMIT 2`, caseID, choice, matter, signs)
 }
 
 // BankRow is a bank on the admin page.

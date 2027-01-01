@@ -25,6 +25,7 @@ type books struct {
 	actionFailures map[string][]Failure
 	refusals       map[string][]string // action type -> reasons
 	closed         map[string]string
+	replies        map[string]string
 }
 
 // Action is an action that the city really carried out.
@@ -94,6 +95,13 @@ func (c *City) Done(kind string) []Action {
 		}
 	}
 	return out
+}
+
+// Reply returns our answer to a message, or "" when there is none yet.
+func (c *City) Reply(messageID string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.bank.replies[messageID]
 }
 
 // Closed returns the outcome of each closed case.
@@ -166,7 +174,7 @@ func (c *City) addBooks(mux *http.ServeMux) {
 	b := &c.bank
 	b.accounts, b.transfers, b.lists = map[string]map[string]any{}, map[string]map[string]any{}, map[string][]map[string]any{}
 	b.cases, b.closed, b.actionFailures = map[string]string{}, map[string]string{}, map[string][]Failure{}
-	b.refusals = map[string][]string{}
+	b.refusals, b.replies = map[string][]string{}, map[string]string{}
 
 	get := func(path string, find func(id string) any) {
 		mux.HandleFunc("GET /v1/runs/{run}"+path, func(w http.ResponseWriter, r *http.Request) {
@@ -225,6 +233,14 @@ func (c *City) addBooks(mux *http.ServeMux) {
 			id := "K-" + in.MessageIDs[0]
 			b.cases[in.MessageIDs[0]] = id
 			return map[string]any{"case_id": id}
+		})
+	})
+	mux.HandleFunc("POST /v1/runs/{run}/messages/{id}/reply", func(w http.ResponseWriter, r *http.Request) {
+		c.serve(w, r, func() any {
+			var in struct{ Message string }
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			b.replies[r.PathValue("id")] = in.Message
+			return map[string]any{"status": "SENT"}
 		})
 	})
 	mux.HandleFunc("POST /v1/runs/{run}/cases/{case}/close", func(w http.ResponseWriter, r *http.Request) {

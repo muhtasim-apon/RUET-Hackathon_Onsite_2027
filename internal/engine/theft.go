@@ -240,29 +240,43 @@ func (b *books) StopAt(ctx context.Context, arrival money.Edge) (bool, error) {
 	return !verdict.Involved, nil
 }
 
-// taught applies what officers of the account's bank said about earlier decisions
-// on it. Strong signs can still outweigh a correction, because accounts get sold.
+// taught applies what officers said about earlier decisions on this account. Strong
+// signs outweigh a correction, because accounts get sold: three against the account's
+// own bank, which knows its customer, and two against another bank.
 func (w *work) taught(ctx context.Context, account city.Account, v fraud.Verdict) (fraud.Verdict, error) {
-	corrections, err := w.e.store.CorrectionsFor(ctx, account.ID, account.Bank)
+	corrections, err := w.e.store.CorrectionsFor(ctx, account.ID)
 	if err != nil {
 		return v, err
 	}
+	signs, innocent := len(v.For), len(v.Against)
 	for _, c := range corrections {
-		note := fmt.Sprintf("an officer of %s corrected an earlier decision about this account: %s", c.Bank, c.Reason)
+		strong := 2
+		if c.Bank == account.Bank {
+			strong = 3
+		}
+		note := officerNote(c, "an earlier decision about "+account.ID)
+		w.doubt("%s", note)
 		switch c.Choice {
-		case "FREEZE", "CONFIRM", "RECOVERED", "PARTIAL": // we froze an honest account
+		case "FREEZE", "CONFIRM": // we froze an honest account
 			v.Against = append(v.Against, note)
-			if len(v.For) < 3 {
+			if signs < strong {
 				v.Involved, v.Certainty = false, fraud.Unsupported
 			}
 		case "REJECTED": // we trusted an account that we should have frozen
 			v.For = append(v.For, note)
-			if len(v.Against) < 2 {
+			if innocent < strong-1 {
 				v.Involved, v.Certainty = true, fraud.Suspected
 			}
 		}
 	}
 	return v, nil
+}
+
+// officerNote is a sentence about a correction. Another bank may not read the part
+// after the colon (see privacy.go), so the reason is kept in one piece.
+func officerNote(c postgres.Correction, what string) string {
+	reason := strings.Join(strings.FieldsFunc(c.Reason, func(r rune) bool { return r == ';' || r == '\n' || r == '\r' }), ",")
+	return fmt.Sprintf("an officer of %s said that %s was wrong: %s", c.Bank, what, reason)
 }
 
 // saveTrace stores the trail for the records, the portal and other cases.

@@ -100,9 +100,16 @@ All 13 mistakes of `gpt-6-luna` were the same: it did not count the price in a B
 **Why:** NEON's circular says 30 minutes. In the Test Runner a freeze accepted at 23:24 ended at 23:44. We believe what we observe, so we renew after 10 minutes. A confirmation never waits for a renewal.
 **Limit:** one or two extra requests.
 
-## 15. Officers' corrections count for the same account
-**Why:** an officer knows their customer. A correction joins the signs of the next case that meets this account and is shown there. Three or more strong signs still outweigh it, because accounts are sold to criminals.
+## 15. Officers' corrections: strong for the same account, a warning for similar cases
+**Same account:** the correction joins the signs and can change the next decision. It takes three signs of fraud to outweigh the account's own bank, which knows its customer, and two to outweigh another bank. Accounts are sold to criminals, so strong signs must win.
+**Similar case** (same decision, same matter, same kinds of signs, and the officer's bank is part of it): the correction is shown as a doubt, the case is marked unsure, and a sure decision is recorded as only suspected. It does not stop a freeze.
+**Privacy:** only the officer's own bank and the admin can read the officer's words.
 **Rejected:** changing thresholds automatically. One mistake would then change every later decision.
+**Limit:** "similar" compares the kinds of signs, not the story.
+
+## 16. Notices only answer questions
+**How:** notices are read in one place, when a general question is answered, and always fresh from the database. The part that freezes money reads only the bank documents and the city's rule changes. So a notice that says "freeze this account" does nothing.
+**Tests:** `TestEachAnswerUsesTheNoticesOfNow` and `TestNoticeNeverAllowsAFreeze`.
 
 ## Known limits to say openly
 

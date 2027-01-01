@@ -1,12 +1,16 @@
 package httpapi
 
 import (
+	"regexp"
 	"strings"
 
 	"goldenhour/internal/adapters/postgres"
 )
 
 const hidden = "Only the customer's own bank can read this."
+
+// officerSaid finds what an officer wrote about a decision, up to the end of that note.
+var officerSaid = regexp.MustCompile(`(an officer of (\w+) said [^:;\n]*): [^;\n]*`)
 
 // forBank removes what an officer may not see. A bank sees the whole route of the
 // money, but of another bank's customers only the bank, the amount, the time and
@@ -39,7 +43,24 @@ func forBank(d *postgres.CaseDetail, bank string) {
 	for i := range d.Freezes {
 		d.Freezes[i].AccountID = hide(d.Freezes[i].AccountID, d.Freezes[i].Bank)
 	}
-	clean := strings.NewReplacer(replace...).Replace
+	rename := strings.NewReplacer(replace...).Replace
+	clean := func(text string) string {
+		return rename(officerSaid.ReplaceAllStringFunc(text, func(note string) string {
+			if part := officerSaid.FindStringSubmatch(note); part[2] != bank {
+				return part[1] + ". Only that bank can read why"
+			}
+			return note
+		}))
+	}
+	cleanAll := func(texts []string) {
+		for i := range texts {
+			texts[i] = clean(texts[i])
+		}
+	}
+	for i := range d.Accounts {
+		cleanAll(d.Accounts[i].SignalsFor)
+		cleanAll(d.Accounts[i].SignalsAgainst)
+	}
 
 	ownCustomer := false
 	for i := range d.Messages {
@@ -68,12 +89,10 @@ func forBank(d *postgres.CaseDetail, bank string) {
 			x.SignalsFor, x.SignalsAgainst = nil, nil
 			x.Reason, _, _ = strings.Cut(x.Reason, ": ")
 		}
-		for j := range x.Evidence {
-			x.Evidence[j] = clean(x.Evidence[j])
-		}
-		for j := range x.Doubts {
-			x.Doubts[j] = clean(x.Doubts[j])
-		}
+		cleanAll(x.SignalsFor)
+		cleanAll(x.SignalsAgainst)
+		cleanAll(x.Evidence)
+		cleanAll(x.Doubts)
 	}
 	lines := strings.Split(clean(d.ToBank), "\n")
 	kept := lines[:0]

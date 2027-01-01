@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"goldenhour/internal/adapters/city"
 	"goldenhour/internal/adapters/postgres"
+	"goldenhour/internal/core/fraud"
 	"goldenhour/internal/core/ids"
 	"goldenhour/internal/core/policy"
 	"goldenhour/internal/library"
@@ -505,6 +507,23 @@ func (w *work) step(ctx context.Context, kind, summary, result string, refs map[
 
 func (w *work) decide(ctx context.Context, d postgres.Decision) error {
 	d.CaseID, d.At = &w.c.ID, w.now
+	// An officer's correction in a similar case makes us less sure and is shown, but it
+	// does not change what we do: one mistake would then change every later case.
+	similar, err := w.e.store.SimilarCorrections(ctx, w.c.ID, d.Choice, w.c.Matter, d.SignalsFor)
+	if err != nil {
+		return err
+	}
+	for _, c := range similar {
+		w.c.Unsure = true
+		if d.Certainty == fraud.Supported {
+			d.Certainty = fraud.Suspected
+		}
+		note := officerNote(c, "the same decision in a similar case")
+		_, why, _ := strings.Cut(note, ": ")
+		if !slices.ContainsFunc(w.doubts, func(known string) bool { return strings.HasSuffix(known, ": "+why) }) {
+			w.doubt("%s", note)
+		}
+	}
 	d.Doubts = append(d.Doubts, w.doubts...)
 	return w.e.store.AddDecision(ctx, w.run, d)
 }

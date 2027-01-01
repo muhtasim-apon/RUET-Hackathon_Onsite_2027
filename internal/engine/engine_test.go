@@ -40,6 +40,7 @@ type reader struct {
 	file   llm.FileClaims
 	rules  []policy.Rule // what the models make of a rule change
 	hangs  bool          // writing a reply never ends by itself
+	quotes bool          // a question is answered with the notices that the model got
 }
 
 var errDown = errors.New("no model answers")
@@ -58,7 +59,10 @@ func (r reader) ReadFile(context.Context, []byte) (llm.FileClaims, []llm.Call, e
 	}
 	return r.file, nil, nil
 }
-func (r reader) AnswerQuestion(context.Context, string, string, string, string) (llm.Answer, []llm.Call, error) {
+func (r reader) AnswerQuestion(_ context.Context, _, notices, _, _ string) (llm.Answer, []llm.Call, error) {
+	if r.quotes {
+		return llm.Answer{Found: true, Text: "Notices: " + notices}, nil, nil
+	}
 	return llm.Answer{}, nil, errDown
 }
 func (r reader) WriteReply(ctx context.Context, _, _ string) (string, []llm.Call, error) {

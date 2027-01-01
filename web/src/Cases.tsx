@@ -184,7 +184,7 @@ function DecisionCard({ d, canCorrect, onSaved }: { d: Decision; canCorrect: boo
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
-  const save = () => api(`/decisions/${d.id}/correction`, 'POST', { reason }).then(() => { setOpen(false); setReason(''); notify('Your correction was saved.'); onSaved() }, (e) => setError(e.message))
+  const save = () => api(`/decisions/${d.id}/correction`, 'POST', { reason }).then(() => { setOpen(false); setReason(''); notify('Saved. The next similar case uses your correction and shows it.'); onSaved() }, (e) => setError(e.message))
   return (
     <div className="decision">
       <h3><time>{time(d.at)}</time> {say(d.choice)} <span className="muted">{say(d.certainty)}</span></h3>
@@ -200,6 +200,9 @@ function DecisionCard({ d, canCorrect, onSaved }: { d: Decision; canCorrect: boo
       {canCorrect && !open && <button className="link" onClick={() => setOpen(true)}>This decision is wrong</button>}
       {open && (
         <div className="correct">
+          <p className="muted small">{d.choice === 'FREEZE' || d.choice === 'CONFIRM' ? 'This says that the account is honest. We then need stronger signs to freeze it again.'
+            : d.choice === 'REJECTED' ? 'This says that we should have acted. The next report about the same account starts as suspected.'
+            : 'Later cases like this one show what you write.'} Only your bank and Golden Hour can read your reason.</p>
           <label>Why is it wrong? <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} /></label>
           {error && <p className="error" role="alert">{error}</p>}
           <button onClick={save}>Save correction</button> <button className="quiet" onClick={() => setOpen(false)}>Cancel</button>
