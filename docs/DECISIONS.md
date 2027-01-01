@@ -49,7 +49,17 @@ Judges score the reasons behind choices. Each entry says what we chose, what we 
 
 Ember and Haiku each missed the amount paid in a purchase dispute. Haiku also missed a receiving account every time, so Go must search for ids as well. Spark is too slow to read every message when a city minute is 9 seconds.
 **Files:** the same models read PDFs, scans, photos (JPEG, PNG, WebP, GIF) and plain text, so we need no separate OCR. On 1 Jan 2027 both read an invented Bangla receipt picture, a tilted and noisy scanned PDF and a photo of a notice with every checked fact right (`LIVE_MODELS=1 go test -run Live ./internal/adapters/llm`). Ember took 4 to 7 s, Haiku 3 to 4 s. Sound and video are refused, because neither API takes them.
-**Third choice, optional:** OpenAI's `gpt-6-luna` ($0.10 in, $0.01 cached, $0.50 out) is asked only when Meta and Claude both fail, and only when `OPENAI_API_KEY` is set. It has its own request format (`internal/adapters/llm/openai.go`). It is not measured yet.
+**Third choice, optional:** OpenAI's `gpt-6-luna` ($0.10 in, $0.01 cached, $0.50 out) is asked only when Meta and Claude both fail, and only when `OPENAI_API_KEY` is set. It has its own request format (`internal/adapters/llm/openai.go`). With wrong keys for the other two, it took over in 2 to 3.3 s.
+
+**The three models on the same 120 invented messages**, each alone, 1 Jan 2027 at 2:45 PM:
+
+| Model | Right | Median | 95% | Cost of 120 |
+|---|---|---|---|---|
+| `muse-ember-1.1` | 120 | 2.3 s | 3.5 s | $0.033 |
+| `claude-haiku-5-5` | 120 | 1.2 s | 1.9 s | $0.013 |
+| `gpt-6-luna` | 107 | 1.6 s | 2.5 s | $0.023 |
+
+All 13 mistakes of `gpt-6-luna` were the same: it did not count the price in a Banglish purchase dispute as lost. That is why it stands last. Ember stays first, because on the 18 harder messages of `cmd/llmeval` it made one mistake and Haiku two, one of them a wrong amount.
 **What it cost:** our test runs until 2 PM on 1 Jan 2027 took 324 requests for 78 cases and $0.078 in all, so about $0.001 a case. The largest problem (`test-8`, 9 cases) cost $0.012.
 
 - No model is asked for tracing, judging, choosing a rule or freezing. Models only read messages and files, answer questions and write replies.
