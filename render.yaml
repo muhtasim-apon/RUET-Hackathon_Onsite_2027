@@ -3,10 +3,9 @@ services:
   - type: web
     name: golden-hour
     runtime: docker
-    plan: starter        # paid: a free service sleeps, and would miss events
+    plan: free           # sleeps after 15 quiet minutes, and takes about a minute to wake
     region: singapore
     healthCheckPath: /healthz
-    maxShutdownDelaySeconds: 30
     envVars:
       - key: DATABASE_URL
         fromDatabase:
