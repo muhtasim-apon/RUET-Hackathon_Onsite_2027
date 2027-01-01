@@ -1,4 +1,5 @@
 import { api, type Overview, type User } from './api'
+import { Columns, Ring, sums } from './Graphs'
 import { List, preset } from './List'
 import { Avatar, Facts, Icon, MoneyBar, notify, Popup } from './ui'
 import { bankName, date, say, taka, usd } from './words'
@@ -63,6 +64,7 @@ export function Banks({ overview, error, reload }: Props) {
       ]}
       choices={[['Portal access', (b) => say(b.status)], ['Newest run', (b) => (b.connected ? 'Connected' : 'Not connected')], ['Cases', (b) => (b.open ? 'Has open cases' : 'No open case')]]}
       amount={['Money held', (b) => b.frozen]}
+      graphs={(shown) => <Columns title="Money held at each bank" label={taka} items={shown.map((b) => [b.name, b.frozen])} />}
       open={(b, close) => <BankPopup b={b} overview={overview!} reload={reload} onClose={close} />} />
   )
 }
@@ -106,6 +108,8 @@ export function Runs({ overview, error }: Props) {
         { name: 'AI cost', num: true, by: (r) => r.cost_usd, cell: (r) => usd(r.cost_usd) },
       ]}
       choices={[['State', (r) => say(r.status)], ['Place', (r) => r.env], ['Bank', (r) => r.banks.map(bankName)]]}
+      graphs={(shown) => <Columns title="Stolen money held, run by run" top={100} label={(n) => `${Math.round(n)}%`}
+        items={shown.filter((r) => r.loss > 0).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)).slice(-10).map((r) => [r.run, (r.frozen / r.loss) * 100, `${r.run}: ${taka(r.frozen)} of ${taka(r.loss)} held`])} />}
       when={(r) => r.created_at} amount={['Amount', (r) => r.loss]}
       open={(r, close) => (
         <Popup title={r.run} note={<span className="tag calm">{say(r.status)}</span>} onClose={close} actions={<SeeCases picks={{ Run: r.run }} />}>
@@ -132,6 +136,13 @@ export function Cost({ overview, error }: Props) {
         { name: 'Cost', num: true, by: (m) => m.cost_usd, cell: (m) => <>{usd(m.cost_usd)}{all!.total > 0 && <span className="share" title={`${Math.round((m.cost_usd / all!.total) * 100)}% of the total`}><i style={{ width: `${(m.cost_usd / all!.total) * 100}%` }} /></span>}</> },
       ]}
       choices={[['Model', (m) => m.model], ['Used to', (m) => m.purpose], ['Failures', (m) => (m.failed ? 'Some failed' : 'None failed')]]}
+      graphs={(shown, all) => {
+        const calls = sums(shown, all, (m) => m.model, (m) => m.calls), time = new Map(sums(shown, all, (m) => m.model, (m) => m.calls * m.avg_ms))
+        return <>
+          <Ring title="Cost of each model" centre="in total" label={usd} items={sums(shown, all, (m) => m.model, (m) => m.cost_usd)} />
+          <Columns title="Average time for one answer" label={(n) => n.toFixed(1) + ' s'} items={calls.filter(([, n]) => n > 0).map(([model, n]) => [model, time.get(model)! / n / 1000])} />
+        </>
+      }}
       open={(m, close) => (
         <Popup title={m.model} note={`Used to: ${m.purpose}`} onClose={close}>
           <div className="headline"><p><strong>{usd(m.cost_usd)}</strong>{all!.total > 0 && ` is ${Math.round((m.cost_usd / all!.total) * 100)}% of the total AI cost`}</p>
@@ -163,6 +174,10 @@ export function Failures({ overview, error }: Props) {
         { name: 'Run', by: (f) => f.run, cell: (f) => f.run },
       ]}
       choices={[['Kind', (f) => f.what.split(' ')[0]], ['What', (f) => f.what], ['Now', (f) => f.state], ['Run', (f) => f.run]]} when={(f) => f.at}
+      graphs={(shown, all) => <>
+        <Ring title="How they stand now" centre="in total" label={String} items={sums(shown, all, (f) => f.state)} />
+        <Ring title="What failed" centre="in total" label={String} items={sums(shown, all, (f) => f.what)} />
+      </>}
       open={(f, close) => <FailurePopup f={f} onClose={close} />} />
   )
 }

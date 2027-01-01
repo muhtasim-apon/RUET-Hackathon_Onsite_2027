@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, useLive, type Account, type CaseDetail, type CaseRow, type Decision, type Edge, type Freeze, type Message, type User } from './api'
+import { Columns, Ring, sums } from './Graphs'
 import { List, type Column } from './List'
 import { Facts, Icon, Letterhead, MoneyBar, notify, Popup, printPage, State } from './ui'
 import { bankName, date, say, taka, time, usd } from './words'
@@ -31,6 +32,14 @@ export const caseTabs: [string, (c: CaseRow) => boolean][] = [
   ['All', () => true], ['Needs attention', (c) => c.urgent || c.unsure], ['Urgent', urgentNow], ['Open', isOpen], ['Closed', (c) => !isOpen(c)],
 ]
 
+const sizes: [string, number, number][] = [['Under 10,000 Tk', 0, 1e4], ['10,000 to 50,000', 1e4, 5e4], ['50,000 to 100,000', 5e4, 1e5], ['100,000 and more', 1e5, Infinity]]
+/** How much of the stolen money is held, for small and large thefts. */
+const heldBySize = (cases: CaseRow[]) => sizes.map(([name, from, to]): [string, number | null, string] => {
+  const some = cases.filter((c) => isTheft(c) && c.loss >= from && c.loss < to)
+  const loss = some.reduce((n, c) => n + c.loss, 0), held = some.reduce((n, c) => n + c.frozen, 0)
+  return [name, loss ? (held / loss) * 100 : null, `${some.length} cases: ${taka(held)} of ${taka(loss)} held`]
+})
+
 export function CaseList({ user, cases, error }: { user: User; cases: CaseRow[] | null; error: { message: string } | null }) {
   const admin = user.role === 'ADMIN'
   const columns: Column<CaseRow>[] = [
@@ -49,6 +58,10 @@ export function CaseList({ user, cases, error }: { user: User; cases: CaseRow[] 
       rowKey={(c) => String(c.id)}
       text={(c) => [`Case ${c.id}`, c.city_case_id, c.run, say(c.matter), status(c), say(c.certainty), c.banks.map(bankName).join(' '), c.banks.join(' '), c.loss, c.loss.toLocaleString('en-US'), c.unsure && 'unsure', c.urgent && 'urgent'].filter(Boolean).join(' ')}
       choices={[['Bank', (c) => c.banks.map(bankName)], ['What happened', (c) => say(c.matter)], ['State', status], ['How sure', (c) => say(c.certainty)], ['Run', (c) => c.run]]}
+      graphs={(shown, all) => <>
+        <Ring title="What customers reported" centre={shown.length === 1 ? 'case' : 'cases'} label={String} items={sums(shown, all, (c) => say(c.matter) || 'New report')} />
+        <Columns title="Stolen money held, by size of theft" top={100} label={(n) => `${Math.round(n)}%`} items={heldBySize(shown)} />
+      </>}
       when={(c) => c.opened_at} amount={['Amount', (c) => c.loss]}
       open={(c, close) => <CasePopup c={c} user={user} onClose={close} />} />
   )
