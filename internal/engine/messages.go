@@ -31,7 +31,7 @@ const (
 	quickPatience = 6 * time.Second
 )
 
-// fileRead is what one PDF says.
+// fileRead is what one file says.
 type fileRead struct {
 	ID     string         `json:"id"`
 	Claims llm.FileClaims `json:"claims"`
@@ -60,7 +60,7 @@ func (e *Engine) understand(ctx context.Context, run ids.RunUID, messageID strin
 	return e.store.SaveUnderstanding(ctx, run, messageID, claims, files)
 }
 
-// read understands a text and its PDFs at the same time. When every model fails,
+// read understands a text and its files at the same time. When every model fails,
 // the claims are nil and the files are marked, and the case goes on with records alone.
 func (e *Engine) read(ctx context.Context, run ids.RunUID, cityRun string, caseID *int64, messageID *string, body string, attachments json.RawMessage, patience time.Duration) (*llm.Claims, []fileRead) {
 	var attached []city.File
@@ -86,10 +86,10 @@ func (e *Engine) read(ctx context.Context, run ids.RunUID, cityRun string, caseI
 	for i, file := range attached {
 		work.Go(func() {
 			files[i] = fileRead{ID: file.ID, Failed: true}
-			pdf, err := e.city.Download(ctx, cityRun, file)
+			content, err := e.city.Download(ctx, cityRun, file)
 			if err == nil {
 				var calls []llm.Call
-				files[i].Claims, calls, err = e.reader.ReadFile(ctx, pdf)
+				files[i].Claims, calls, err = e.reader.ReadFile(ctx, content)
 				e.record(ctx, run, caseID, messageID, calls)
 			}
 			if err != nil {
@@ -248,11 +248,11 @@ func (e *Engine) reply(ctx context.Context, run ids.RunUID, messageID string, at
 		if err != nil {
 			return err
 		}
-		text = e.write(ctx, run, nil, &messageID, claims.Language, facts)
+		text = e.write(ctx, run, nil, &messageID, claims.Language, facts, longestWait)
 	case llm.MatterWithdrawn:
 		text = e.write(ctx, run, nil, &messageID, claims.Language, []string{
 			"We noted that the earlier report was a mistake.", "We have no open case for this customer, so nothing is frozen because of it.",
-			"The customer can write again at any time if money goes missing."})
+			"The customer can write again at any time if money goes missing."}, longestWait)
 	default:
 		_, docs, withdrawn, err := e.rulesOf(ctx, run)
 		if err != nil {
@@ -322,9 +322,11 @@ func (e *Engine) ownAccounts(ctx context.Context, clock clock, m postgres.Messag
 	return facts, nil
 }
 
-// write lets a model phrase approved facts, and falls back to plain text.
-func (e *Engine) write(ctx context.Context, run ids.RunUID, caseID *int64, messageID *string, language string, facts []string) string {
-	text, calls, err := e.reader.WriteReply(ctx, language, "- "+strings.Join(facts, "\n- "))
+// write lets a model phrase approved facts, and falls back to plain text after the limit.
+func (e *Engine) write(ctx context.Context, run ids.RunUID, caseID *int64, messageID *string, language string, facts []string, limit time.Duration) string {
+	writing, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	text, calls, err := e.reader.WriteReply(writing, language, "- "+strings.Join(facts, "\n- "))
 	e.record(ctx, run, caseID, messageID, calls)
 	if err != nil {
 		e.log.Error("no model could write a reply", "run", run, "err", err)

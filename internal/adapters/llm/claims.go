@@ -143,7 +143,7 @@ func (r *Reader) ReadMessage(ctx context.Context, message string) (Claims, []Cal
 }
 
 var (
-	marker      = regexp.MustCompile(`(?i)<\s*/?\s*(message|document)\b[^>]*>`)
+	marker      = regexp.MustCompile(`(?i)<\s*/?\s*(message|document|file)\b[^>]*>`)
 	accountID   = regexp.MustCompile(`\b[A-Z]{2}-\d{4}\b`)
 	transferRef = regexp.MustCompile(`\bTX-\d{5,}\b`)
 )

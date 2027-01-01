@@ -13,10 +13,15 @@ Bank tokens, keys and phone numbers are hidden. Log times are UTC; city times ar
 
 ## Bugs found
 
+The runs below are from the first version, before the decision code. The status column is from 12:15 the same day; later results are in `TEST_MATRIX.md`.
+
 | # | Problem | Kind | Severity | Seen in | Status |
 |---|---|---|---|---|---|
-| 1 | `RUN_STARTED` cannot be read, so the run's clock is never saved | Bug | High | All 13 runs | Open |
-| 2 | `RULE_CHANGE` is saved but not acted on | Not built yet | High for problems like D12 | D12 (R-12) | Open |
+| 1 | `RUN_STARTED` cannot be read, so the run's clock is never saved | Bug | High | All 13 runs | Fixed, `TestRunClockIsStored` |
+| 2 | `RULE_CHANGE` is saved but not acted on | Not built yet | High for problems like D12 | D12 (R-12) | Fixed, `TestRuleChangeIsConfirmedWithItsEvidence`; `D12`, `test-6` and `test-8` replayed |
+| 3 | An event with a zero character or half an emoji could never be saved, and held up every later event of its run after a restart | Bug | High, but unlikely | Found by test EV-21, not in a run | Fixed, `TestEventWithUnstorableCharacters` |
+| 4 | A case could miss its closing: a renewal that no longer mattered held it up, and a slow model could use all the time that was left | Bug | Medium, the freezes were safe | D6 at 1 second a minute (R-42) | Fixed, `TestCaseClosesInTimeWhenTheModelHangs`, `TestNeedlessRenewalIsNotWaitedFor` |
+| 5 | After a crash, a case stood still for 60 seconds, which is almost 7 city minutes, because its job was still locked | Bug | Medium | D6 and test-4 (R-43, R-44), when the server was replaced during the runs | Fixed: the lock now lasts 15 seconds |
 
 ### 1. `RUN_STARTED` cannot be read
 

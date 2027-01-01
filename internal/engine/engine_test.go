@@ -39,6 +39,7 @@ type reader struct {
 	down   bool
 	file   llm.FileClaims
 	rules  []policy.Rule // what the models make of a rule change
+	hangs  bool          // writing a reply never ends by itself
 }
 
 var errDown = errors.New("no model answers")
@@ -60,7 +61,10 @@ func (r reader) ReadFile(context.Context, []byte) (llm.FileClaims, []llm.Call, e
 func (r reader) AnswerQuestion(context.Context, string, string, string, string) (llm.Answer, []llm.Call, error) {
 	return llm.Answer{}, nil, errDown
 }
-func (r reader) WriteReply(context.Context, string, string) (string, []llm.Call, error) {
+func (r reader) WriteReply(ctx context.Context, _, _ string) (string, []llm.Call, error) {
+	if r.hangs {
+		<-ctx.Done()
+	}
 	return "", nil, errDown
 }
 func (r reader) ReviseRules(context.Context, string, string, string, string, string, string, []byte) ([]policy.Rule, []llm.Call, error) {
@@ -254,6 +258,18 @@ func TestRuleChangeIsConfirmedWithItsEvidence(t *testing.T) {
 				return false
 			})
 		})
+	}
+}
+
+// The run ends 18 seconds after it starts. A model that hangs must not keep the case open until then.
+func TestCaseClosesInTimeWhenTheModelHangs(t *testing.T) {
+	w := newTown(t, reader{matter: llm.MatterMoneyStolen, hangs: true})
+	w.report(theft)
+	w.frozen()
+	time.Sleep(8 * time.Second)
+	w.eventually("the case is closed", func() bool { return len(w.Closed()) == 1 })
+	if got := w.Closed()[0]; got != "RECOVERED" {
+		t.Errorf("closed as %s", got)
 	}
 }
 

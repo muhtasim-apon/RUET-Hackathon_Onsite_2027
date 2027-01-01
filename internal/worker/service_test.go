@@ -296,3 +296,28 @@ func TestRunClockIsStored(t *testing.T) { // the city sends 9.0, not 9
 		return db.Int(t, `SELECT count(*) FROM runs WHERE status = 'RUNNING' AND seconds_per_minute = 9`) == 1
 	})
 }
+
+// PostgreSQL stores neither a zero character nor half an emoji. Such an event must be
+// saved all the same, on arrival and from the inbox, and must not hold up later ones.
+func TestEventWithUnstorableCharacters(t *testing.T) { // EV-21
+	t.Parallel()
+	db, fake := pgtest.New(t), fakecity.New(t)
+	odd := func(n int, id, escape string) json.RawMessage {
+		return bytes.Replace(message("R-1", n, id, "taka HERE gese"), []byte("HERE"), []byte(escape), 1)
+	}
+	s := start(t, db, fake)
+	if code := s.post(fake.Key, odd(1, "MSG-1", `\u0000`)); code != http.StatusOK {
+		t.Errorf("zero character: answered %d", code)
+	}
+	if code := s.post(fake.Key, odd(2, "MSG-2", `\ud83d`)); code != http.StatusOK {
+		t.Errorf("half an emoji: answered %d", code)
+	}
+	fake.AddToInbox("R-1", odd(3, "MSG-3", `\ude22\u0000`), json.RawMessage(`{"run_id":"R-1","n":4}`), message("R-1", 5, "MSG-5", "later"))
+	if err := s.catchUp.Once(context.Background()); err == nil {
+		t.Error("event 4 has no kind, and nobody was told")
+	}
+	eventually(t, "all four messages", func() bool { return db.Int(t, `SELECT count(*) FROM messages`) == 4 })
+	if n := db.Int(t, `SELECT count(*) FROM messages WHERE body LIKE 'taka %�% gese'`); n != 3 {
+		t.Errorf("%d messages show the replaced character, want 3", n)
+	}
+}

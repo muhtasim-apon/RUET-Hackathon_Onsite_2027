@@ -519,7 +519,7 @@ type ModelCall struct {
 func (s *Store) AddModelCall(ctx context.Context, run ids.RunUID, c ModelCall) error {
 	return s.exec(ctx, `
 		INSERT INTO llm_calls (run_uid, case_id, message_id, purpose, model, status, input_tokens, cached_tokens, output_tokens, cost_usd, duration_ms)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::float8, $11)`,
+		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10::float8, $11)`,
 		run, c.CaseID, c.MessageID, c.Purpose, c.Model, c.Status, c.InputTokens, c.CachedTokens, c.OutputTokens, c.CostUSD, c.Duration.Milliseconds())
 }
 

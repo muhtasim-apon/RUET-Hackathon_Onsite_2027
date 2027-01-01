@@ -37,7 +37,7 @@ type Engine struct {
 // Reader turns language into facts and facts into language. Its answers are claims.
 type Reader interface {
 	ReadMessage(ctx context.Context, message string) (llm.Claims, []llm.Call, error)
-	ReadFile(ctx context.Context, pdf []byte) (llm.FileClaims, []llm.Call, error)
+	ReadFile(ctx context.Context, file []byte) (llm.FileClaims, []llm.Call, error)
 	AnswerQuestion(ctx context.Context, documents, notices, language, question string) (llm.Answer, []llm.Call, error)
 	WriteReply(ctx context.Context, language, facts string) (string, []llm.Call, error)
 	ReviseRules(ctx context.Context, bank, present, withdrawn, newID, effective, document string, pdf []byte) ([]policy.Rule, []llm.Call, error)

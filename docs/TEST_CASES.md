@@ -2,7 +2,7 @@
 
 These cases add to `TEST_MATRIX.md` and continue its ids. They come from the nine-page problem statement, the API spec, the Test Runner's `/API.md`, and published fraud figures (sources at the end). Levels: **U** unit, **I** integration with a fake city, **R** Test Runner, **A** AI evaluation, **M** manual. Write **P1** first.
 
-**Run against our service so far** (10:04, laptop, commit `0ef127b`): EV-20 passes for a missing, wrong or bare key. EV-21 fails. Nothing else has been run yet.
+**Run against our service so far** (10:04, laptop, commit `0ef127b`): EV-20 passes for a missing, wrong or bare key. EV-21 failed then, and passes since 12:15 (`TestEventWithUnstorableCharacters`). Most of the other cases below have not been run.
 
 ## Ten cases other teams are likely to miss
 

@@ -56,7 +56,9 @@ func NewPool(store JobStore, handlers map[string]Handler, set Settings, log *slo
 		set.Workers = 8
 	}
 	if set.Lease == 0 {
-		set.Lease = time.Minute
+		// After a crash, nobody works on a case until its lease ends. So it is short: 15 seconds
+		// are less than 2 city minutes. Doing a job twice is safe, because every action has its own key.
+		set.Lease = 15 * time.Second
 	}
 	if set.PollEvery == 0 {
 		set.PollEvery = 500 * time.Millisecond

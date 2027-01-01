@@ -71,10 +71,11 @@ func (c *CatchUp) catchUpRun(ctx context.Context, run postgres.ActiveRun) error 
 	if err != nil {
 		return err
 	}
-	for _, event := range events {
+	var problems []error
+	for _, event := range events { // one event that cannot be saved must not hold up the later ones
 		if err := c.Events.Save(ctx, event); err != nil {
-			return err
+			problems = append(problems, err)
 		}
 	}
-	return nil
+	return errors.Join(problems...)
 }
