@@ -4,7 +4,6 @@ package llm
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +12,8 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+
+	"goldenhour/internal/core/clean"
 )
 
 const (
@@ -72,7 +73,7 @@ type request struct {
 	purpose string
 	system  string
 	user    string
-	pdf     []byte
+	file    []byte         // a PDF, a picture or plain text
 	schema  map[string]any // nil asks for plain text
 }
 
@@ -132,7 +133,7 @@ func (r *Reader) ask(ctx context.Context, q request, accept func(answer string) 
 
 func (r *Reader) askJSON(ctx context.Context, q request, into any, check func() error) ([]Call, error) {
 	return r.ask(ctx, q, func(answer string) error {
-		if err := json.Unmarshal([]byte(answer), into); err != nil {
+		if err := json.Unmarshal(clean.JSON([]byte(answer)), into); err != nil {
 			return fmt.Errorf("decode: %w", err)
 		}
 		return check()
@@ -141,8 +142,12 @@ func (r *Reader) askJSON(ctx context.Context, q request, into any, check func() 
 
 func (m *Model) send(ctx context.Context, q request) (string, Call, error) {
 	content := []anthropic.ContentBlockParamUnion{}
-	if q.pdf != nil {
-		content = append(content, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: base64.StdEncoding.EncodeToString(q.pdf)}))
+	if q.file != nil {
+		block, err := fileBlock(q.file)
+		if err != nil {
+			return "", Call{Purpose: q.purpose, Model: m.Name}, err
+		}
+		content = append(content, block)
 	}
 	content = append(content, anthropic.NewTextBlock(q.user))
 	params := anthropic.MessageNewParams{
@@ -177,5 +182,5 @@ func (m *Model) send(ctx context.Context, q request) (string, Call, error) {
 			text.WriteString(block.Text)
 		}
 	}
-	return text.String(), call, nil
+	return clean.Text(text.String()), call, nil
 }

@@ -157,7 +157,8 @@ func (w *work) finish(ctx context.Context, outcome string, c closing) error {
 		return err
 	}
 	language := claimsOf(w.msgs[0].Claims).Language
-	toCaller := w.e.write(ctx, w.run, &w.c.ID, nil, language, c.facts)
+	// A slow model must not cost us the closing: it gets half of the time that is left.
+	toCaller := w.e.write(ctx, w.run, &w.c.ID, nil, language, c.facts, w.clock.real(w.clock.left())/2)
 	toBank := w.report(outcome, c)
 	evidence := c.evidence
 	if evidence == nil {

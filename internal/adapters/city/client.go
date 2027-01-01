@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"goldenhour/internal/core/clean"
 )
 
 // The city allows 10 requests a second for each run. With this rate and burst,
@@ -115,6 +117,7 @@ func (c *Client) send(ctx context.Context, method, path string, body []byte, ans
 	if err != nil {
 		return fmt.Errorf("read answer: %w", err)
 	}
+	content = clean.JSON(content)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		apiErr := &APIError{}
 		_ = json.Unmarshal(content, apiErr) // a proxy may answer with something that is not JSON

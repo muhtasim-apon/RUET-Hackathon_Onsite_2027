@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -21,7 +22,9 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"goldenhour/internal/adapters/llm"
 	"goldenhour/internal/adapters/postgres"
+	"goldenhour/internal/core/clean"
 	"goldenhour/internal/library"
 )
 
@@ -30,12 +33,19 @@ const (
 	sessionLength = 12 * time.Hour
 	hashRounds    = 600_000
 	maxBodyBytes  = 64 << 10
+	maxFileBytes  = 4 << 20 // a base64 picture of 5 MB is the most that the models take
 )
+
+// NoticeReader turns a file into the draft of a notice.
+type NoticeReader interface {
+	DraftNotice(ctx context.Context, file []byte) (llm.NoticeDraft, []llm.Call, error)
+}
 
 // Portal serves the admin panel and the bank portal.
 type Portal struct {
-	Store *postgres.Store
-	Log   *slog.Logger
+	Store  *postgres.Store
+	Log    *slog.Logger
+	Reader NoticeReader // may be nil: then officers type their notices
 
 	mu    sync.Mutex
 	tries map[string]*rate.Limiter // sign-in attempts per email
@@ -58,6 +68,7 @@ func (p *Portal) Routes(mux *http.ServeMux, webDir string) {
 	handle("GET /api/documents", p.user(p.documents))
 	handle("GET /api/notices", p.officer(p.notices))
 	handle("POST /api/notices", p.officer(p.saveNotice))
+	handle("POST /api/notices/draft", p.officer(p.draftNotice))
 	handle("PUT /api/notices/{id}", p.officer(p.saveNotice))
 	handle("DELETE /api/notices/{id}", p.officer(p.removeNotice))
 	handle("POST /api/decisions/{id}/correction", p.officer(p.correct))
@@ -341,6 +352,39 @@ func (p *Portal) saveNotice(w http.ResponseWriter, r *http.Request) {
 	p.done(w, found, err, "There is no such notice.")
 }
 
+// draftNotice reads a file and returns a draft. Nothing is published: the officer
+// checks the text first, because a model can misread a date.
+func (p *Portal) draftNotice(w http.ResponseWriter, r *http.Request) {
+	if p.Reader == nil {
+		answer(w, http.StatusServiceUnavailable, "Files cannot be read now. Please type the notice.")
+		return
+	}
+	file, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFileBytes))
+	if err != nil {
+		answer(w, http.StatusRequestEntityTooLarge, "The file is too large. The most is 4 MB.")
+		return
+	}
+	draft, calls, err := p.Reader.DraftNotice(r.Context(), file)
+	for _, c := range calls {
+		saveErr := p.Store.AddModelCall(context.WithoutCancel(r.Context()), "", postgres.ModelCall{Purpose: c.Purpose, Model: c.Model, Status: c.Status,
+			InputTokens: c.InputTokens, CachedTokens: c.CacheReadTokens, OutputTokens: c.OutputTokens, CostUSD: c.CostUSD, Duration: c.Duration})
+		if saveErr != nil {
+			p.Log.Error("could not store a model request", "err", saveErr)
+		}
+	}
+	switch {
+	case errors.Is(err, llm.ErrFileType):
+		answer(w, http.StatusUnsupportedMediaType, "Please use a PDF, a picture (JPEG, PNG, WebP or GIF) or a text file. Sound and video cannot be read.")
+	case err != nil:
+		p.Log.Error("no model could read a notice file", "err", err)
+		answer(w, http.StatusBadGateway, "The file could not be read now. Please try again, or type the notice.")
+	case !draft.Readable:
+		answer(w, http.StatusUnprocessableEntity, "We cannot read a notice in this file. Please use a clearer picture, or type the notice.")
+	default:
+		write(w, map[string]string{"title": draft.Title, "body": draft.Body})
+	}
+}
+
 func (p *Portal) removeNotice(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	found, err := p.Store.RemoveNotice(r.Context(), userOf(r.Context()), id)
@@ -419,7 +463,11 @@ func hashToken(token string) string {
 }
 
 func read(w http.ResponseWriter, r *http.Request, into any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(into); err != nil {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err == nil {
+		err = json.Unmarshal(clean.JSON(raw), into)
+	}
+	if err != nil {
 		answer(w, http.StatusBadRequest, "The request could not be read.")
 		return false
 	}

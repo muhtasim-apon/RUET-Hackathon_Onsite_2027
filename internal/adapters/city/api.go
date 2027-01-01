@@ -250,7 +250,7 @@ func (c *Client) Documents(ctx context.Context, offset int) ([]Document, bool, e
 	return answer.Documents, answer.Next != nil, err
 }
 
-// Download returns a PDF. The path comes from a File of this city.
+// Download returns a file, which so far is always a PDF. The path comes from a File of this city.
 func (c *Client) Download(ctx context.Context, run string, file File) ([]byte, error) {
 	if len(file.URL) < 4 || file.URL[:4] != "/v1/" {
 		return nil, fmt.Errorf("file %s has an unexpected address", file.ID)

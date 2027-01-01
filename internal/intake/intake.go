@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"goldenhour/internal/adapters/postgres"
+	"goldenhour/internal/core/clean"
 )
 
 // ErrBadEvent means that the content is not an event.
@@ -34,8 +35,10 @@ func New(store Store, source postgres.Source, wake func()) *Intake {
 	return &Intake{store: store, source: source, wake: wake}
 }
 
-// Save stores one event exactly as it came. An event we already have is no error.
+// Save stores one event as it came, but without characters that the database refuses.
+// An event we already have is no error.
 func (in *Intake) Save(ctx context.Context, raw json.RawMessage) error {
+	raw = clean.JSON(raw)
 	var head struct {
 		RunID string `json:"run_id"`
 		N     *int   `json:"n"`

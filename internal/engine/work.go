@@ -521,9 +521,17 @@ func (w *work) later(cityTime time.Duration) {
 	w.wake = min(w.wake, max(w.clock.real(cityTime), time.Second))
 }
 
-// waiting reports whether any action still runs. Watching an account does not hold up a case.
+// waiting reports whether any action still runs whose result matters to the case.
 func (w *work) waiting() bool {
-	return slices.ContainsFunc(w.actions, func(a action) bool { return !a.finished() && a.Type != actWatch })
+	return slices.ContainsFunc(w.actions, func(a action) bool { return !a.finished() && a.Type != actWatch && !w.needless(a) })
+}
+
+// needless reports that a renewal of a temporary freeze still runs, although that freeze is permanent by now.
+func (w *work) needless(a action) bool {
+	temporary := slices.ContainsFunc(w.rules, func(r policy.Rule) bool { return r.Doc == a.req.Basis && r.Kind == policy.Temporary })
+	return a.Type == actFreeze && temporary && slices.ContainsFunc(w.freezes, func(f postgres.Freeze) bool {
+		return f.AccountID == a.req.AccountID && f.Kind == policy.Permanent && f.Status == "ACTIVE" && f.Amount >= a.req.Amount
+	})
 }
 
 func (w *work) account(ctx context.Context, id string) (city.Account, error) {
