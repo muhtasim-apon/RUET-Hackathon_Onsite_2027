@@ -33,6 +33,7 @@ type City struct {
 	connected map[string]int // "run/bank" -> times connected
 	inbox     map[string][]json.RawMessage
 	requests  []time.Time
+	bank      books
 }
 
 // New starts a fake city, and stops it after the test.
@@ -41,6 +42,7 @@ func New(t *testing.T) *City {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/runs/{run}/banks/{bank}/connect", c.connect)
 	mux.HandleFunc("GET /v1/runs/{run}/inbox", c.readInbox)
+	c.addBooks(mux)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	c.URL = server.URL

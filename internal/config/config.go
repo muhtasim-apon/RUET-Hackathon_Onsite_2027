@@ -17,6 +17,15 @@ type Config struct {
 	CityKey     string
 	DatabaseURL string
 	Port        string
+
+	// Model keys may be empty. Then that provider is not used.
+	MetaAPIKey   string
+	ClaudeAPIKey string
+
+	// The portal's admin. Without these, nobody can sign in as admin.
+	AdminEmail    string
+	AdminPassword string
+	WebDir        string // the built pages
 }
 
 // Load reads the settings. Real environment variables win over the .env file.
@@ -40,6 +49,13 @@ func Load(envFile string) (Config, error) {
 		CityKey:     get("CITY_KEY", ""),
 		DatabaseURL: get("DATABASE_URL", ""),
 		Port:        get("PORT", "9000"),
+
+		MetaAPIKey:   get("MODEL_API_KEY", ""),
+		ClaudeAPIKey: get("CLAUDE_API_KEY", ""),
+
+		AdminEmail:    strings.ToLower(get("ADMIN_EMAIL", "")),
+		AdminPassword: get("ADMIN_PASSWORD", ""),
+		WebDir:        get("WEB_DIR", "web/dist"),
 	}
 	var missing []string
 	for name, value := range map[string]string{

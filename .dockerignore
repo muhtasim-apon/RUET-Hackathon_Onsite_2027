@@ -1,5 +1,10 @@
+# Only what the image needs, so that no secret can slip in
 *
 !go.mod
 !go.sum
 !cmd
 !internal
+!web
+web/node_modules
+web/dist
+**/.env*

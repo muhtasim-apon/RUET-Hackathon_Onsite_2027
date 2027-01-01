@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,8 +16,10 @@ import (
 	"time"
 
 	"goldenhour/internal/adapters/city"
+	"goldenhour/internal/adapters/llm"
 	"goldenhour/internal/adapters/postgres"
 	"goldenhour/internal/config"
+	"goldenhour/internal/engine"
 	"goldenhour/internal/httpapi"
 	"goldenhour/internal/intake"
 	"goldenhour/internal/logging"
@@ -52,14 +55,28 @@ func run(ctx context.Context, log *slog.Logger) error {
 
 	source := postgres.Source{Env: cfg.CityEnv, KeyFingerprint: fingerprint(cfg.CityKey)}
 	cityClient := city.NewClient(cfg.CityURL, cfg.CityKey)
-	events := &worker.Events{Store: store, City: cityClient, Log: log}
-	pool := worker.NewPool(store, events.Handlers(), worker.Settings{}, log)
+	reader, err := models(cfg)
+	if err != nil {
+		return err
+	}
+	cases := engine.New(store, cityClient, reader, log)
+	events := &worker.Events{Store: store, City: cityClient, Cases: cases, Log: log}
+	handlers := events.Handlers()
+	maps.Copy(handlers, cases.Handlers())
+	pool := worker.NewPool(store, handlers, worker.Settings{Workers: 16}, log)
 	saver := intake.New(store, source, pool.Wake)
 	catchUp := &worker.CatchUp{Store: store, City: cityClient, Events: saver, Source: source, Log: log}
 
+	if err := saveAdmin(ctx, store, cfg, log); err != nil {
+		return err
+	}
+	routes := httpapi.New(cfg.CityKey, saver, store, log)
+	portal := &httpapi.Portal{Store: store, Log: log}
+	portal.Routes(routes, cfg.WebDir)
+
 	server := &http.Server{
 		Addr:              "0.0.0.0:" + cfg.Port,
-		Handler:           httpapi.New(cfg.CityKey, saver, store, log),
+		Handler:           routes,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       time.Minute,
@@ -90,6 +107,32 @@ func run(ctx context.Context, log *slog.Logger) error {
 	shutdownErr := server.Shutdown(deadline)
 	background.Wait()
 	return errors.Join(err, shutdownErr)
+}
+
+// saveAdmin creates the portal's admin from the settings.
+func saveAdmin(ctx context.Context, store *postgres.Store, cfg config.Config, log *slog.Logger) error {
+	if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
+		log.Warn("no admin account: set ADMIN_EMAIL and ADMIN_PASSWORD")
+		return nil
+	}
+	hash, err := httpapi.HashPassword(cfg.AdminPassword)
+	if err != nil {
+		return err
+	}
+	return store.SaveAdmin(ctx, cfg.AdminEmail, hash)
+}
+
+// models returns the language models, the one to ask first at the front. See
+// docs/DECISIONS.md, entry 8, for the measurements behind the order.
+func models(cfg config.Config) (*llm.Reader, error) {
+	var list []*llm.Model
+	if cfg.MetaAPIKey != "" {
+		list = append(list, llm.NewMeta(cfg.MetaAPIKey, "muse-ember-1.1", llm.Price{Input: 0.07, CacheRead: 0.002, Output: 0.35}))
+	}
+	if cfg.ClaudeAPIKey != "" {
+		list = append(list, llm.NewClaude(cfg.ClaudeAPIKey, "claude-haiku-5-5", llm.Price{Input: 0.10, CacheRead: 0.01, Output: 0.50}))
+	}
+	return llm.NewReader(list...)
 }
 
 // fingerprint tells keys apart without revealing them.

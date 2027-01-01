@@ -20,8 +20,16 @@ func (e *APIError) Error() string {
 
 // HasCode reports whether err is a city error with this code.
 func HasCode(err error, code string) bool {
+	apiErr := asAPIError(err)
+	return apiErr != nil && apiErr.Code == code
+}
+
+func asAPIError(err error) *APIError {
 	var apiErr *APIError
-	return errors.As(err, &apiErr) && apiErr.Code == code
+	if errors.As(err, &apiErr) {
+		return apiErr
+	}
+	return nil
 }
 
 // DidNotHappen reports whether the city said clearly that the request had no
@@ -38,4 +46,10 @@ func OutcomeUnknown(err error) bool {
 	}
 	var apiErr *APIError
 	return !errors.As(err, &apiErr) || apiErr.Status >= http.StatusInternalServerError
+}
+
+// IsNotFound reports that the city does not know what we asked for.
+func IsNotFound(err error) bool {
+	apiErr := asAPIError(err)
+	return apiErr != nil && apiErr.Status == 404 && apiErr.Code != "RUN_NOT_FOUND"
 }

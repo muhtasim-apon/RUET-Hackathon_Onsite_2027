@@ -31,8 +31,8 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// New returns the service's routes.
-func New(cityKey string, events EventSaver, db Pinger, log *slog.Logger) http.Handler {
+// New returns the routes that the city and the host use. The portal adds its own.
+func New(cityKey string, events EventSaver, db Pinger, log *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("POST /events", receiveEvent(cityKey, events, log))
 	mux.Handle("GET /healthz", health(db))

@@ -8,3 +8,8 @@ bin/
 *.log
 coverage.out
 .claude/settings.local.json
+
+# Key files
+*apikey*
+*.key
+*.pem

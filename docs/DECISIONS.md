@@ -37,9 +37,18 @@ Judges score the reasons behind choices. Each entry says what we chose, what we 
 **Limit:** checking costs one city minute.
 
 ## 8. Two models plus one fallback
-**Why:** Muse Ember ($0.07 in, $0.35 out per million tokens) for short messages; Muse Spark ($1.25, $4.25) only for hard documents; Claude Haiku ($0.10, $0.50) if Meta fails. Two companies rarely fail together. Meta accepts the same request format, so one client serves both.
+**Why:** Muse Ember ($0.07 in, $0.35 out per million tokens) for short messages; Claude Haiku ($0.10, $0.50) when Meta is slow or fails. Muse Spark ($1.25, $4.25) was tested and left out: it is the most accurate, but too slow. Two companies rarely fail together. Meta accepts the same request format, so one client serves both.
 **Rejected:** one strong model for everything (far dearer) and self-hosting (no time).
-**Limit:** quality on Bangla must be measured. Record results here: _pending_.
+**Measured** on 1 Jan 2027 with `go run ./cmd/llmeval`: 18 invented messages, 6 in each language, two runs, effort low. "Right" means every checked field was right.
+
+| Model | Right (run 1, run 2) | Median | Slowest | Cost of 18 |
+|---|---|---|---|---|
+| `muse-spark-1.3` | 18, 18 | 9-10 s | 20.5 s | $0.082-0.087 |
+| `muse-ember-1.1` | 17, 17 | 3 s | 5.8 s | $0.005 |
+| `claude-haiku-5-5` | 16, 15 | 1.3 s | 2.1 s | $0.004 |
+
+Ember and Haiku each missed the amount paid in a purchase dispute. Haiku also missed a receiving account every time, so Go must search for ids as well. Spark is too slow to read every message when a city minute is 9 seconds.
+**Limit:** a small test, written by us. Scanned PDFs are not tested yet.
 
 ## 9. Prepare bank documents before a run
 **Why:** the library is the same for every run. Extracting once is cheaper and faster, and lets us review the rules by eye.
@@ -54,12 +63,32 @@ Judges score the reasons behind choices. Each entry says what we chose, what we 
 **Rule:** a bank sees a case if its customer wrote, or stolen money touched its accounts. It sees full details of its own customers and accounts. For another bank's, it sees the bank, the amount, the time and the freeze status, but not names, phones, balances or messages.
 **Why:** officers need the whole route to act, but not other banks' customers' private details.
 
+## 12. First action in under nine seconds
+**Goal:** one city minute is 9 real seconds, so the first freeze or question should leave within one.
+**How:** the fast model reads first, and a second provider starts after 3.5 s or a failure; the first good answer wins. Bank lookups and PDFs run side by side. When a message names a payment, we wait at most 6 s for a model and then start from the bank records alone.
+**Trade-off:** we use the faster model (17 of 18 right) instead of the best one (18 of 18, but 9 s or more). Code checks every id and amount against the records, so a misread rarely matters, but a lost minute can.
+**Measured** on 1 Jan 2027: 2.2 to 6.8 s from message to first action in the practice cases.
+**Limit:** if both providers are down and the message names no payment, we ask the caller, which is slower.
+
+## 13. Cases with a freeze close late
+**Why:** a bank can replace its rule at any time, and a freeze under review counts only after it is confirmed again. A closed case cannot act, so we keep these open until 6 city minutes before the end.
+**Rejected:** closing at once. It looks tidy, but a later rule change would undo the work.
+**Limit:** the caller gets the final explanation later.
+
+## 14. A temporary freeze is renewed early
+**Why:** NEON's circular says 30 minutes. In the Test Runner a freeze accepted at 23:24 ended at 23:44. We believe what we observe, so we renew after 10 minutes. A confirmation never waits for a renewal.
+**Limit:** one or two extra requests.
+
+## 15. Officers' corrections count for the same account
+**Why:** an officer knows their customer. A correction joins the signs of the next case that meets this account and is shown there. Three or more strong signs still outweigh it, because accounts are sold to criminals.
+**Rejected:** changing thresholds automatically. One mistake would then change every later decision.
+
 ## Known limits to say openly
 
-- Money that passes through an unconnected bank is harder to follow.
+- At an unconnected bank we see no owner, balance or phone number, so we have fewer signs to judge by.
 - We cannot tell whether a file is genuine; we only compare it with records.
 - Money taken out as cash cannot be recovered.
 
 ## What we would improve next
 
-Calibrate thresholds with officers' corrections, share criminal-account signals between banks with proper consent, and run two copies of the service.
+Share criminal-account signals between banks with proper consent, and run two copies of the service.

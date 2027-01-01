@@ -41,6 +41,7 @@ Dashboard `http://localhost:12027`, docs `/docs`. Register the backend as `http:
 Development, from the project folder (settings come from `.env`, copied from `.env.example`):
 
     docker compose up -d                        # PostgreSQL on port 5434, with the golden and golden_test databases
+    (cd web && npm ci && npm run build)         # the portal pages; `npm run dev` while working on them
     go run ./cmd/server                         # the service on port 9000
     gofmt -l . && go vet ./... && go test ./... # before every commit; the tests need PostgreSQL
     sh deploy/race.sh                           # race detector, in a Linux container; before every deployment

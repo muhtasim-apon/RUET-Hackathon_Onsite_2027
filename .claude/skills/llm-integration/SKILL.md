@@ -82,4 +82,4 @@ Check whether each provider's `input_tokens` includes cached tokens before doing
 
 ## Test before trusting
 
-Meta does not publish Bangla quality figures. With about 15 invented messages and 2 scanned PDFs, compare the models on correct facts, invented facts, time and cost. Record the result in `docs/DECISIONS.md`, entry 8, and change the routing if the numbers say so.
+Messages are measured: Ember first, Haiku as fallback (`docs/DECISIONS.md`, entry 8). Run `go run ./cmd/llmeval` again after changing a prompt. Scanned PDFs are still untested: with 2 of them, compare the models on correct facts, invented facts, time and cost. Record the result in `docs/DECISIONS.md`, entry 8, and change the routing if the numbers say so.

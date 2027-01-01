@@ -281,6 +281,18 @@ func TestBadJobDoesNotStopOthers(t *testing.T) { // FA-08
 	s.post(fake.Key, fakecity.Event("R-1", 1, "MESSAGE", map[string]any{"id": 5})) // wrong type
 	s.post(fake.Key, message("R-1", 2, "MSG-2", "fine"))
 	eventually(t, "the good message and the parked job", func() bool {
-		return db.Int(t, `SELECT count(*) FROM messages`) == 1 && db.Int(t, `SELECT count(*) FROM jobs WHERE status = 'parked'`) == 1
+		return db.Int(t, `SELECT count(*) FROM messages`) == 1 && db.Int(t, `SELECT count(*) FROM jobs WHERE status = 'parked' AND kind = 'event'`) == 1
+	})
+}
+
+func TestRunClockIsStored(t *testing.T) { // the city sends 9.0, not 9
+	t.Parallel()
+	db, fake := pgtest.New(t), fakecity.New(t)
+	s := start(t, db, fake)
+	s.post(fake.Key, fakecity.Event("R-1", 1, "RUN_STARTED", map[string]any{
+		"starts_at": "2027-01-01T20:00:00+06:00", "ends_at": "2027-01-01T21:00:00+06:00", "seconds_per_minute": json.RawMessage("9.0"),
+	}))
+	eventually(t, "the run to start", func() bool {
+		return db.Int(t, `SELECT count(*) FROM runs WHERE status = 'RUNNING' AND seconds_per_minute = 9`) == 1
 	})
 }

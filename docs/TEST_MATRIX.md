@@ -131,3 +131,21 @@ Test data must be invented. Do not copy Test Runner people, accounts or answers 
 | SC-06 | A full run against the deployed version | Before submission |
 
 The city does not say whether a decision was right. After each run, read the records as a strict bank officer would and note any decision you cannot defend.
+
+## What has passed
+
+Status on 1 Jan 2027. Rows that are not listed have not been tested as such.
+
+| How | Rows |
+|---|---|
+| Automated | EV-01, 02, 03, 05, 06, 08, 09, 10; CA-02, 13; LA-06, 08, 09; MO-01 to 07; PO-01, 02, 08; FA-01 to 08; PT-01 to 06, except that PT-05 is checked without an answer by a model; RE-04 |
+| Test Runner, `D1` to `D12`, `test-1` to `test-6` | CA-01, 03, 07, 08, 09, 11, 12; MO-04, 08; PO-04, 05, 08, 09; LA-04 for printed PDFs; FA-02, 05 |
+| By eye in the portal | RE-01; PT-07 for loading, errors and Bangla text |
+
+Found by reading the records after runs, and fixed:
+
+- A relative's report about the same theft opened a second case (`D6`).
+- A confirmation waited for a renewal that was on its way, so the run ended with a temporary freeze (`test-4`).
+- A freeze whose answer was lost was missing from the money trail (`test-5`).
+- With no internet, a message that names a payment waited 25 s for a model (`D12`). Now it waits 6 s at most.
+

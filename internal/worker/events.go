@@ -18,7 +18,7 @@ type RunStore interface {
 	CityRunID(ctx context.Context, run ids.RunUID) (string, error)
 	BankJoined(ctx context.Context, run ids.RunUID, eventN int, bank, name string) error
 	BankConnected(ctx context.Context, run ids.RunUID, bank string) error
-	RunStarted(ctx context.Context, run ids.RunUID, eventN int, startsAt, endsAt time.Time, secondsPerMinute int) error
+	RunStarted(ctx context.Context, run ids.RunUID, eventN int, startsAt, endsAt time.Time, secondsPerMinute float64) error
 	FinishRun(ctx context.Context, run ids.RunUID, status string) error
 	SaveMessage(ctx context.Context, run ids.RunUID, m postgres.IncomingMessage) error
 }
@@ -28,10 +28,16 @@ type BankConnector interface {
 	ConnectBank(ctx context.Context, runID, bank, token string) error
 }
 
+// CaseEvents handles the events that belong to cases. It reports false for others.
+type CaseEvents interface {
+	CaseEvent(ctx context.Context, run ids.RunUID, n int, kind string, payload json.RawMessage) (bool, error)
+}
+
 // Events handles the jobs that come straight from events.
 type Events struct {
 	Store RunStore
 	City  BankConnector
+	Cases CaseEvents
 	Log   *slog.Logger
 }
 
@@ -55,6 +61,11 @@ func (e *Events) process(ctx context.Context, job *postgres.Job) error {
 	if err != nil {
 		return err
 	}
+	if e.Cases != nil {
+		if done, err := e.Cases.CaseEvent(ctx, job.RunUID, n, kind, payload); done || err != nil {
+			return err
+		}
+	}
 	switch kind {
 	case "BANK_JOINED":
 		var ev bankJoined
@@ -67,7 +78,7 @@ func (e *Events) process(ctx context.Context, job *postgres.Job) error {
 		var ev struct {
 			StartsAt         time.Time `json:"starts_at"`
 			EndsAt           time.Time `json:"ends_at"`
-			SecondsPerMinute int       `json:"seconds_per_minute"`
+			SecondsPerMinute float64   `json:"seconds_per_minute"` // the city sends 9.0
 		}
 		if err := decode(payload, &ev); err != nil {
 			return err

@@ -103,6 +103,9 @@ func (c *Client) send(ctx context.Context, method, path string, body []byte, ans
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if key, ok := ctx.Value(idempotencyHeader{}).(string); ok {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return err

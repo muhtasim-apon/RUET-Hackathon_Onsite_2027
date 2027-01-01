@@ -1,6 +1,6 @@
 # Architecture
 
-One Go program and one PostgreSQL database. This describes the design to build; update it when the code differs.
+One Go program and one PostgreSQL database.
 
 ## Context
 
@@ -35,14 +35,18 @@ flowchart TB
 
 ```
 cmd/server/             start-up and wiring only
-internal/core/cases/    case state, routing messages to cases, next step
-internal/core/fraud/    signals, certainty, freeze/release decision
+internal/core/fraud/    signs for and against an account, certainty
 internal/core/money/    trace graph and amounts
-internal/core/policy/   rules in force, evidence check
+internal/core/policy/   rules in force (rules.json), evidence needed
+internal/engine/        the life of a case: routing, trace, freeze, confirm, release, close
+internal/library/       the bank documents, prepared before a run
+internal/intake/        saves an event and its job together
+internal/worker/        job pool, bank connection, catching up from the inbox
 internal/adapters/city/      City API client, rate limit, errors
 internal/adapters/llm/       providers, prompts, schemas, cost
 internal/adapters/postgres/  queries, jobs, migrations
-internal/httpapi/       events, sessions, admin, portal, static files
+internal/httpapi/       events, sessions, admin, portal, privacy per bank, static files
+internal/fakecity/      a stand-in city for tests, which can lose answers and refuse
 web/                    React + Vite
 ```
 
@@ -80,19 +84,17 @@ Waiting never holds a worker. A case that waits for a result or a time stores wh
 
 ```mermaid
 stateDiagram-v2
-  [*] --> TRIAGE
-  TRIAGE --> ANSWERED: needs no case
-  TRIAGE --> INVESTIGATING: case opened
+  [*] --> INVESTIGATING: case opened
   INVESTIGATING --> WAITING: asked caller or started watch
   WAITING --> INVESTIGATING: answer, transfer or timeout
   INVESTIGATING --> ACTING: decision made
   ACTING --> INVESTIGATING: rejected, lapsed, rule changed
-  ACTING --> CLOSING: no open work left
-  INVESTIGATING --> CLOSING: refuse, lost, duplicate
-  CLOSING --> CLOSED
+  ACTING --> CLOSED: no open work left
+  INVESTIGATING --> CLOSED: refuse, lost, duplicate
+  WAITING --> CLOSED: the run is about to end
 ```
 
-Before `CLOSING`, all of these hold: no temporary freeze we still want, no freeze under review, no action with an unknown outcome, and no traced money still worth chasing. As the run's end nears, cases close with the best true outcome.
+A message that needs no case is answered directly. Before a case closes, all of these hold: no temporary freeze we still want, no freeze under review, no action with an unknown outcome, and no traced money still worth chasing. As the run's end nears, cases close with the best true outcome.
 
 ## Data model
 
@@ -107,16 +109,15 @@ Every run-owned table carries `run_uid`.
 | `cases` | State, city `case_id`, certainty, urgency, outcome | |
 | `actions` | Intent, idempotency key, status, `action_id`, result | Unique idempotency key |
 | `freezes` | Amount, kind, status, basis | Unique (`run_uid`, `freeze_id`) |
-| `transfers`, `accounts` | Facts we looked up, with time seen | Unique (`run_uid`, id) |
-| `trace_edges` | Stolen amount per transfer per case | |
+| `trace_edges`, `case_accounts` | Stolen amount per transfer, and our judgement of each account | |
+| `caller_answers` | What callers told us when asked, and what it says | |
 | `case_steps` | Append-only timeline | Ordered by sequence |
 | `decisions` | Choice, reasons, evidence, documents, doubts, alternatives | |
 | `llm_calls` | Purpose, model, tokens, cost, time, case | |
-| `policy_docs`, `policy_rules` | Library by content hash, extracted rules | |
 | `run_policy_changes` | Replacement rules for one run | |
 | `case_banks` | Which banks a case concerns | Used in every portal query |
 | `banks`, `users`, `sessions`, `notices` | Portal | |
-| `case_links`, `corrections` | Optional tasks | |
+| `case_links`, `corrections` | Cases with a shared account; officers' corrections | |
 
 `actions.status`: `INTENDED` then `SENT`, then `DONE`, `REJECTED`, `UNKNOWN` or `FAILED`.
 

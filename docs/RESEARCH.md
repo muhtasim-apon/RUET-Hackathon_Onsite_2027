@@ -7,13 +7,13 @@ Method: the `golden-hour-research` skill. All entries are from 1 Jan 2027.
 | Id | Question | Decision it affects | How to find out | Needs |
 |---|---|---|---|---|
 | Q-01 | What do the banks' freeze rules say? | Policy data, evidence planning | Read the whole library | City key |
-| Q-02 | How well do Ember, Spark and Haiku read Bangla, Banglish and scans? | Model routing | Same 15 messages and 2 PDFs on each | Model keys |
+| Q-02 | How well do Ember, Spark and Haiku read scanned Bangla PDFs? (Messages: answered, see `DECISIONS.md` entry 8) | Model routing | The same 2 PDFs on each | A scan |
 | Q-03 | Does `GET /transfers/{ref}` name the account at an unconnected bank? | Tracing through gaps | One lookup in a run | A run |
 | Q-04 | Which banks recognise `Idempotency-Key`? | How carefully to reconcile | Send harmless `LIST_REQUESTS` twice with one key, then watch freezes | A run |
 | Q-05 | Does a new Test Runner container give a new key? | Run identity | Restart and register again | Dashboard |
 | Q-06 | How long does a temporary freeze last at each bank? | When to confirm | Documents, then observe `FREEZE_LAPSED` | Q-01 |
 | Q-07 | How often do `503` and `504` occur, and for how long? | Retry timing | Run logs | A run |
-| Q-08 | Does Meta accept every field the Go SDK sends? | One client for both providers | One small JSON request and one PDF | Meta key |
+| Q-08 | Does Meta accept a PDF sent by the Go SDK? (JSON requests: yes, tested) | One client for both providers | One PDF | A scan |
 | Q-09 | What does each model count as cached input? | Cost estimate | Send the same prompt twice; compare `usage` | Model keys |
 | Q-10 | What does an always-on Render service cost now? | Hosting | Official pricing page | None |
 
@@ -54,3 +54,13 @@ Answer: ports and adapters, leased database jobs, a second model provider, appen
 Confidence: Likely. We read its documents and some of its code, and did not run it.
 Source: the MU-CSE-Hackathon repository.
 Effect: ideas only. No code is copied, because the event rules forbid earlier code.
+
+### R-07 What did live runs teach us about the city?
+Answer: each point was seen on the Test Runner on 1 Jan 2027.
+- `GET /transfers/{ref}` names both accounts even at SKY, which is not connected, so money can be followed through it.
+- Most freezes take 6 city minutes. SKY takes about 14.
+- A temporary freeze at NEON ended 20 minutes after it was accepted, although the circular says 30.
+- After a `504` the freeze can still have happened. `LIST_REQUESTS` shows it as `PENDING` first.
+- A request that is on its way when its document is replaced is refused with `BASIS_INVALID`.
+Confidence: Verified, a few times each.
+Effect: decisions 7, 13 and 14.

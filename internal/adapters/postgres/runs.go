@@ -79,7 +79,7 @@ func (s *Store) BankConnected(ctx context.Context, run ids.RunUID, bank string) 
 }
 
 // RunStarted stores the run's clock. A late event never reopens an ended run.
-func (s *Store) RunStarted(ctx context.Context, run ids.RunUID, eventN int, startsAt, endsAt time.Time, secondsPerMinute int) error {
+func (s *Store) RunStarted(ctx context.Context, run ids.RunUID, eventN int, startsAt, endsAt time.Time, secondsPerMinute float64) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE runs SET status = CASE WHEN status = 'JOINING' THEN 'RUNNING' ELSE status END,
 		       starts_at = $3, ends_at = $4, seconds_per_minute = $5,
@@ -112,12 +112,18 @@ type IncomingMessage struct {
 	At           time.Time
 }
 
-// SaveMessage stores a customer's message once.
+// SaveMessage stores a customer's message once, and the job to read it.
 func (s *Store) SaveMessage(ctx context.Context, run ids.RunUID, m IncomingMessage) error {
-	_, err := s.pool.Exec(ctx, `
-		INSERT INTO messages (run_uid, message_id, bank, customer_id, customer_name, accounts, body, transfer_ref, attachments, city_at)
-		VALUES ($1, $2, $3, $4, $5, COALESCE($6::text[], '{}'), $7, $8, COALESCE($9::jsonb, '[]'), $10) ON CONFLICT DO NOTHING`,
-		run, m.ID, m.Bank, m.CustomerID, m.CustomerName, m.Accounts, m.Text, m.TransferRef, m.Attachments, m.At)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO messages (run_uid, message_id, bank, customer_id, customer_name, accounts, body, transfer_ref, attachments, city_at)
+			VALUES ($1, $2, $3, $4, $5, COALESCE($6::text[], '{}'), $7, $8, COALESCE($9::jsonb, '[]'), $10) ON CONFLICT DO NOTHING`,
+			run, m.ID, m.Bank, m.CustomerID, m.CustomerName, m.Accounts, m.Text, m.TransferRef, m.Attachments, m.At); err != nil {
+			return err
+		}
+		key := fmt.Sprintf("understand:%s:%s", run, m.ID)
+		return enqueue(ctx, tx, NewJob{RunUID: run, Kind: KindUnderstand, Group: key, Dedupe: key, Payload: MessageRef{m.ID}, Priority: priorityRead})
+	})
 	if err != nil {
 		return fmt.Errorf("save message %s: %w", m.ID, err)
 	}
