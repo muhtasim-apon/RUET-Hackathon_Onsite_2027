@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+bin/
+*.exe
+*.log
+coverage.out
+.claude/settings.local.json
