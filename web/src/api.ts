@@ -54,12 +54,13 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   return data as T
 }
 
-/** Loads data and loads it again every few seconds. Old data stays on screen meanwhile. */
-export function useLive<T>(path: string, seconds = 3) {
+/** Loads data and loads it again every few seconds. Old data stays on screen meanwhile. Without a path it does nothing. */
+export function useLive<T>(path: string | null, seconds = 3) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const current = useRef(path)
   const load = useCallback(async () => {
+    if (!path) return
     try {
       const fresh = await api<T>(path)
       if (current.current === path) { setData(fresh); setError(null) }
@@ -71,9 +72,11 @@ export function useLive<T>(path: string, seconds = 3) {
     current.current = path
     setData(null)
     setError(null)
+  }, [path])
+  useEffect(() => {
     load()
     const timer = setInterval(() => { if (!document.hidden) load() }, seconds * 1000)
     return () => clearInterval(timer)
-  }, [path, load, seconds])
+  }, [load, seconds])
   return { data, error, reload: load }
 }

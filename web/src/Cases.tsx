@@ -1,108 +1,125 @@
 import { useState } from 'react'
 import { api, useLive, type Account, type CaseDetail, type CaseRow, type Decision, type Edge, type Freeze, type Message, type User } from './api'
+import { List, type Column } from './List'
+import { Facts, Icon, Letterhead, MoneyBar, notify, Popup, printPage, State } from './ui'
 import { bankName, date, say, taka, time, usd } from './words'
 
-export function State({ error, loading }: { error?: { message: string } | null; loading?: boolean }) {
-  if (error) return <p className="error" role="alert">{error.message}</p>
-  return loading ? <p className="muted">Loading...</p> : null
-}
-
-function status(c: CaseRow) {
+export function status(c: CaseRow) {
   if (c.outcome) return say(c.outcome)
   return c.state === 'CLOSED' ? 'Run ended first' : say(c.state)
 }
 
-function tone(c: CaseRow) {
+export function tone(c: CaseRow) {
   if (c.state !== 'CLOSED') return 'open'
   if (c.outcome === 'RECOVERED' || c.outcome === 'RELEASED') return 'good'
   return c.outcome === 'LOST' ? 'bad' : c.outcome === 'PARTIAL' ? 'warn' : 'calm'
 }
 
-/** A thin bar: how much of the stolen money is held, taken out, or still moving. */
-function MoneyBar({ c }: { c: CaseRow }) {
-  if (!c.loss || c.outcome === 'REJECTED') return null
-  const moving = Math.max(c.loss - c.frozen - c.cashed_out, 0)
-  const parts = [['held', c.frozen, 'frozen'], ['gone', c.cashed_out, 'taken out'], ['moving', moving, 'not held yet']] as const
-  const label = parts.filter(([, n]) => n > 0).map(([, n, word]) => `${taka(n)} ${word}`).join(', ')
+/** A second report of the same theft does not count again. */
+export const isTheft = (c: CaseRow) => c.loss > 0 && c.outcome !== 'REJECTED' && c.outcome !== 'DUPLICATE'
+export const urgentNow = (c: CaseRow) => c.urgent && c.live
+const isOpen = (c: CaseRow) => c.state !== 'CLOSED'
+
+const Marks = ({ c, short }: { c: CaseRow; short?: boolean }) => (
+  <>
+    {urgentNow(c) && <span className="tag bad">{short ? 'Urgent' : 'Urgent: money can still move'}</span>}
+    {c.unsure && <span className="tag warn">{short ? 'Unsure' : 'We were unsure'}</span>}
+  </>
+)
+
+export const caseTabs: [string, (c: CaseRow) => boolean][] = [
+  ['All', () => true], ['Needs attention', (c) => c.urgent || c.unsure], ['Urgent', urgentNow], ['Open', isOpen], ['Closed', (c) => !isOpen(c)],
+]
+
+export function CaseList({ user, cases, error }: { user: User; cases: CaseRow[] | null; error: { message: string } | null }) {
+  const admin = user.role === 'ADMIN'
+  const columns: Column<CaseRow>[] = [
+    { name: 'Case', by: (c) => c.id, cell: (c) => <><strong>{say(c.matter) || 'New report'}</strong><small>Case {c.id}, {c.run}</small></> },
+    { name: 'State', by: status, cell: (c) => <span className="marks"><span className={'tag ' + tone(c)}>{status(c)}</span><Marks c={c} short /></span> },
+    { name: 'Opened', by: (c) => c.opened_at ?? '', cell: (c) => date(c.opened_at) },
+    { name: 'Banks', by: (c) => c.banks.length, cell: (c) => c.banks.map(bankName).join(', ') },
+    { name: 'Amount', num: true, by: (c) => c.loss, cell: (c) => (c.loss > 0 ? <>{taka(c.loss)}{isTheft(c) && <MoneyBar loss={c.loss} held={c.frozen} gone={c.cashed_out} />}</> : '') },
+    { name: 'Held', num: true, by: (c) => c.frozen, cell: (c) => (isTheft(c) ? taka(c.frozen) : '') },
+  ]
+  if (admin) columns.push({ name: 'AI cost', num: true, by: (c) => c.cost_usd, cell: (c) => usd(c.cost_usd) })
   return (
-    <div className="moneybar" role="img" aria-label={label} title={label}>
-      {parts.map(([name, n]) => n > 0 && <i key={name} className={name} style={{ flexGrow: n }} />)}
-    </div>
+    <List id="cases" title="Cases" rows={cases} error={error} columns={columns} tabs={caseTabs}
+      intro={cases && cases.length >= 300 ? 'The newest 300 cases, the ones that need attention first.' : 'The ones that need attention come first. Select a row for its summary.'}
+      empty="No cases here yet. They appear as soon as a customer reports something."
+      rowKey={(c) => String(c.id)}
+      text={(c) => [`Case ${c.id}`, c.city_case_id, c.run, say(c.matter), status(c), say(c.certainty), c.banks.map(bankName).join(' '), c.banks.join(' '), c.loss, c.loss.toLocaleString('en-US'), c.unsure && 'unsure', c.urgent && 'urgent'].filter(Boolean).join(' ')}
+      choices={[['Bank', (c) => c.banks.map(bankName)], ['What happened', (c) => say(c.matter)], ['State', status], ['How sure', (c) => say(c.certainty)], ['Run', (c) => c.run]]}
+      when={(c) => c.opened_at} amount={['Amount', (c) => c.loss]}
+      open={(c, close) => <CasePopup c={c} user={user} onClose={close} />} />
   )
 }
 
-export function CaseList({ user }: { user: User }) {
-  const { data, error } = useLive<CaseRow[]>('/cases')
-  const [run, setRun] = useState('')
-  const [show, setShow] = useState('all')
-  const runs = [...new Set(data?.map((c) => c.run))]
-  const list = data?.filter((c) => (!run || c.run === run) &&
-    (show === 'all' || (show === 'attention' ? c.urgent || c.unsure : show === 'open' ? c.state !== 'CLOSED' : c.state === 'CLOSED')))
-  const urgent = data?.filter((c) => c.urgent && c.live).length ?? 0
+/** The short version of a case: the money, the reason, and what we were unsure about. */
+export function CasePopup({ c, user, onClose }: { c: CaseRow; user: User; onClose: () => void }) {
+  const { data, error } = useLive<CaseDetail>('/cases/' + c.id)
+  const doubts = [...new Set(data?.decisions?.flatMap((d) => d.doubts ?? []))]
+  const last = data?.decisions?.at(-1)
   return (
-    <>
-      <div className="title">
-        <h1>Cases</h1>
-        {urgent > 0 && <span className="tag bad">{urgent} urgent now</span>}
-        <div className="filters">
-          <label>Show <select value={show} onChange={(e) => setShow(e.target.value)}>
-            <option value="all">All cases</option><option value="attention">Needs attention</option><option value="open">Open</option><option value="closed">Closed</option>
-          </select></label>
-          <label>Run <select value={run} onChange={(e) => setRun(e.target.value)}>
-            <option value="">All runs</option>{runs.map((r) => <option key={r}>{r}</option>)}
-          </select></label>
+    <Popup title={`Case ${c.id}: ${say(c.matter) || 'New report'}`} onClose={onClose}
+      note={<><span className={'tag ' + tone(c)}>{status(c)}</span><Marks c={c} /></>}
+      actions={<a className="button" href={'#/case/' + c.id}>Open the full case<Icon name="next" /></a>}>
+      {isTheft(c) && (
+        <div className="headline">
+          <p><strong>{Math.round((c.frozen / c.loss) * 100)}%</strong> of {taka(c.loss)} is held</p>
+          <MoneyBar loss={c.loss} held={c.frozen} gone={c.cashed_out} legend />
         </div>
-      </div>
-      <State error={error} loading={!data} />
-      {list?.length === 0 && <p className="empty">No cases here yet. They appear as soon as a customer reports something.</p>}
-      <ul className="cases">
-        {list?.map((c) => (
-          <li key={c.id}>
-            <a href={'#/case/' + c.id}>
-              <span className={'tag ' + tone(c)}>{status(c)}</span>
-              <span className="what">
-                <strong>{say(c.matter)}</strong> <span className="muted">case {c.id}, {c.run}{c.opened_at && ', ' + date(c.opened_at)}</span>
-                <span className="marks">
-                  {c.urgent && c.live && <b className="tag bad">Urgent: money can still move</b>}
-                  {c.unsure && <b className="tag warn">We were unsure</b>}
-                </span>
-              </span>
-              <span className="banks">{c.banks.map(bankName).join(', ')}</span>
-              <span className="sum">
-                {c.loss > 0 && <><strong>{taka(c.loss)}</strong><MoneyBar c={c} /></>}
-                {user.role === 'ADMIN' && <small className="muted">LLM {usd(c.cost_usd)}</small>}
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </>
+      )}
+      <Facts items={[
+        ['Opened', date(c.opened_at)], ['Closed', date(c.closed_at)], ['Banks', c.banks.map(bankName).join(', ')], ['How sure we are', say(c.certainty)],
+        ['Amount reported', !isTheft(c) && c.loss > 0 ? taka(c.loss) : ''], ['Run', c.run], ['Number in the city', c.city_case_id], ['AI cost', user.role === 'ADMIN' ? usd(c.cost_usd) : ''],
+      ]} />
+      <State error={error} loading={!data && !error} />
+      {doubts.length > 0 && <div className="unsure"><h3>What we were unsure about</h3><ul>{doubts.map((d) => <li key={d}>{d}</li>)}</ul></div>}
+      {last && <><h3>Latest decision: {say(last.choice)}</h3><p className="text">{last.reason}</p></>}
+      {!!data?.edges?.length && <><h3>Where the money went</h3><MoneyMap edges={data.edges} accounts={data.accounts ?? []} freezes={data.freezes ?? []} /></>}
+      {!!data?.freezes?.length && <><h3>Freezes</h3><Freezes freezes={data.freezes} /></>}
+      {data?.messages?.[0] && <><h3>What was reported</h3><MessageCard m={data.messages[0]} /></>}
+    </Popup>
   )
 }
+
+const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 
 export function CasePage({ id, user }: { id: string; user: User }) {
   const { data: c, error, reload } = useLive<CaseDetail>('/cases/' + id)
-  if (!c) return <State error={error} loading />
+  const back = <p className="back"><a href="#/cases"><Icon name="back" />All cases</a></p>
+  if (!c) return <div className="page">{back}<State error={error} loading={!error} /></div>
   const doubts = [...new Set(c.decisions?.flatMap((d) => d.doubts ?? []))]
-  const isTheft = c.loss > 0 && c.outcome !== 'REJECTED'
+  const theft = isTheft(c)
+  const money = !!c.edges?.length
   return (
-    <article>
-      <p><a href={user.role === 'ADMIN' ? '#/cases' : '#/'}>&larr; All cases</a></p>
-      <div className="title">
-        <h1>{say(c.matter)}</h1>
-        <span className={'tag ' + tone(c)}>{status(c)}</span>
-        {c.urgent && c.live && <span className="tag bad">Urgent: money can still move</span>}
+    <article className="page">
+      <Letterhead />
+      {back}
+      <div className="casehead">
+        <div className="title">
+          <div><h1>{say(c.matter) || 'New report'}</h1>
+            <p>Case {c.id} in run {c.run}{c.city_case_id && ` (${c.city_case_id} in the city)`}. Opened {date(c.opened_at)}{c.closed_at && `, closed ${time(c.closed_at)}`}.</p></div>
+          <span className="space" />
+          <button className="light" onClick={() => printPage(`Golden Hour - Case ${c.id}`)}><Icon name="print" />Print case</button>
+        </div>
+        <p className="marks"><span className={'tag ' + tone(c)}>{status(c)}</span><Marks c={c} /></p>
       </div>
-      <p className="muted">Case {c.id} in run {c.run}{c.city_case_id && ` (${c.city_case_id} in the city)`}. Opened {date(c.opened_at)}{c.closed_at && `, closed ${time(c.closed_at)}`}. Banks: {c.banks.map(bankName).join(', ')}.</p>
       <State error={error} />
+      <div className="card">
+        {theft && <MoneyBar loss={c.loss} held={c.frozen} gone={c.cashed_out} legend />}
+        <Facts items={[
+          [theft ? 'Stolen' : 'Amount reported', c.loss > 0 ? taka(c.loss) : ''], ['Held', theft ? `${taka(c.frozen)} (${Math.round((c.frozen / c.loss) * 100)}%)` : ''],
+          ['How sure we are', say(c.certainty)], ['Banks', c.banks.map(bankName).join(', ')], ['AI cost', user.role === 'ADMIN' ? usd(c.cost_usd) : ''],
+        ]} />
+      </div>
 
-      <dl className="figures">
-        {c.loss > 0 && <div><dt>{isTheft ? 'Stolen' : 'Amount reported'}</dt><dd>{taka(c.loss)}</dd></div>}
-        {isTheft && <div><dt>Frozen</dt><dd>{taka(c.frozen)}</dd></div>}
-        {isTheft && <div><dt>Taken out as cash</dt><dd>{taka(c.cashed_out)}</dd></div>}
-        <div><dt>How sure we are</dt><dd>{say(c.certainty)}</dd></div>
-        {user.role === 'ADMIN' && <div><dt>LLM cost</dt><dd>{usd(c.cost_usd)}</dd></div>}
-      </dl>
+      <nav className="jump" aria-label="Parts of this case">
+        {money && <button onClick={() => goTo('money')}>Money</button>}
+        <button onClick={() => goTo('decisions')}>Decisions <b>{c.decisions?.length ?? 0}</b></button>
+        <button onClick={() => goTo('messages')}>Messages <b>{c.messages?.length ?? 0}</b></button>
+        <button onClick={() => goTo('steps')}>Step by step <b>{c.steps?.length ?? 0}</b></button>
+      </nav>
 
       {(doubts.length > 0 || c.unsure) && (
         <section className="unsure">
@@ -111,28 +128,41 @@ export function CasePage({ id, user }: { id: string; user: User }) {
         </section>
       )}
 
-      {c.edges && c.edges.length > 0 && <MoneyMap edges={c.edges} accounts={c.accounts ?? []} freezes={c.freezes ?? []} />}
+      {money && (
+        <section id="money" className="card">
+          <h2>Where the money went</h2>
+          <MoneyMap edges={c.edges!} accounts={c.accounts ?? []} freezes={c.freezes ?? []} />
+          <details>
+            <summary>The same as a table</summary>
+            <div className="scroll"><table>
+              <thead><tr><th>Time</th><th>From</th><th>To</th><th className="n">Stolen part</th><th>Payment</th></tr></thead>
+              <tbody>{c.edges!.map((e) => <tr key={e.ref}><td>{time(e.at)}</td><td>{bankName(e.from_bank)} {e.from}</td><td>{e.to_bank === 'CASH' ? 'Cash' : `${bankName(e.to_bank)} ${e.to}`}</td><td className="n">{taka(e.stolen)}</td><td>{e.ref}</td></tr>)}</tbody>
+            </table></div>
+          </details>
+          {!!c.freezes?.length && <><h3>Freezes</h3><Freezes freezes={c.freezes} /></>}
+        </section>
+      )}
 
-      {c.links && c.links.length > 0 && (
-        <section>
+      {!!c.links?.length && (
+        <section className="card">
           <h2>Linked cases</h2>
           <ul>{c.links.map((l) => <li key={l.case_id + l.account_id}><a href={'#/case/' + l.case_id}>Case {l.case_id}</a>: {l.reason} ({l.account_id})</li>)}</ul>
         </section>
       )}
 
-      <section>
+      <section id="decisions">
         <h2>Decisions and reasons</h2>
-        {c.decisions?.map((d) => <DecisionCard key={d.id} d={d} canCorrect={user.role === 'OFFICER'} onSaved={reload} />) ?? <p className="muted">No decision yet.</p>}
+        {c.decisions?.map((d) => <DecisionCard key={d.id} d={d} canCorrect={user.role === 'OFFICER'} onSaved={reload} />) ?? <p className="empty">No decision yet.</p>}
       </section>
 
-      <section>
+      <section id="messages">
         <h2>What was said</h2>
         {c.messages?.map((m) => <MessageCard key={m.message_id} m={m} />)}
         {c.to_caller && <div className="said ours"><h3>Our explanation to the caller</h3><p>{c.to_caller}</p></div>}
         {c.to_bank && <div className="said ours"><h3>Our report to the bank</h3><p>{c.to_bank}</p></div>}
       </section>
 
-      <section>
+      <section id="steps" className="card">
         <h2>Step by step</h2>
         <ol className="timeline">
           {c.steps?.map((s, i) => <li key={i}><time>{time(s.at)}</time><div><strong>{s.summary}</strong>{s.result && <p>{s.result}</p>}</div></li>)}
@@ -142,11 +172,19 @@ export function CasePage({ id, user }: { id: string; user: User }) {
   )
 }
 
+const Freezes = ({ freezes }: { freezes: Freeze[] }) => (
+  <div className="scroll"><table>
+    <thead><tr><th>Freeze</th><th>Bank</th><th>Account</th><th className="n">Amount</th><th>State</th><th>Allowed by</th></tr></thead>
+    <tbody>{freezes.map((f) => <tr key={f.freeze_id}><td>{f.freeze_id}</td><td>{bankName(f.bank)}</td><td>{f.account_id}</td><td className="n">{taka(f.amount)}</td>
+      <td>{say(f.status)}, {say(f.kind)}{f.kind === 'TEMPORARY' && f.status === 'ACTIVE' && f.ends_at && ` until ${time(f.ends_at)}`}</td><td>{f.basis}</td></tr>)}</tbody>
+  </table></div>
+)
+
 function DecisionCard({ d, canCorrect, onSaved }: { d: Decision; canCorrect: boolean; onSaved: () => void }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
-  const save = () => api(`/decisions/${d.id}/correction`, 'POST', { reason }).then(() => { setOpen(false); setReason(''); onSaved() }, (e) => setError(e.message))
+  const save = () => api(`/decisions/${d.id}/correction`, 'POST', { reason }).then(() => { setOpen(false); setReason(''); notify('Your correction was saved.'); onSaved() }, (e) => setError(e.message))
   return (
     <div className="decision">
       <h3><time>{time(d.at)}</time> {say(d.choice)} <span className="muted">{say(d.certainty)}</span></h3>
@@ -181,15 +219,27 @@ function MessageCard({ m }: { m: Message }) {
   )
 }
 
-export function Replies() {
+export function Replies({ user }: { user: User }) {
   const { data, error } = useLive<Message[]>('/replies', 5)
   return (
-    <>
-      <div className="title"><h1>Answers without a case</h1></div>
-      <State error={error} loading={!data} />
-      {data?.length === 0 && <p className="empty">No questions have been answered yet.</p>}
-      {data?.map((m) => <MessageCard key={m.run + m.message_id + m.at} m={m} />)}
-    </>
+    <List id="replies" title="Answers" intro="Messages that were answered without opening a case." rows={data} error={error}
+      empty="No questions have been answered yet." rowKey={(m) => m.run + m.message_id + m.at}
+      text={(m) => [m.customer, bankName(m.bank), m.body, m.reply, m.route_reason, m.run].filter(Boolean).join(' ')}
+      columns={[
+        { name: 'Customer', by: (m) => m.customer, cell: (m) => <><strong>{m.customer}</strong><small>{bankName(m.bank)}</small></> },
+        { name: 'Message', cell: (m) => <span className="clip">{m.body}</span> },
+        { name: 'Our answer', cell: (m) => <span className="clip">{m.reply ?? 'No answer yet'}</span> },
+        { name: 'Received', by: (m) => m.at ?? '', cell: (m) => date(m.at) },
+        { name: 'Run', by: (m) => m.run, cell: (m) => m.run },
+      ]}
+      choices={[...(user.role === 'ADMIN' ? [['Bank', (m: Message) => bankName(m.bank)] as [string, (m: Message) => string]] : []), ['Run', (m) => m.run], ['Answer', (m) => (m.reply ? 'Sent' : 'Not yet')]]}
+      when={(m) => m.at}
+      open={(m, close) => (
+        <Popup title={`Message from ${m.customer}`} onClose={close}>
+          <Facts items={[['Bank', bankName(m.bank)], ['Received', date(m.at)], ['Run', m.run], ['Why no case', m.route_reason]]} />
+          <MessageCard m={m} />
+        </Popup>
+      )} />
   )
 }
 
@@ -228,9 +278,7 @@ function MoneyMap({ edges, accounts, freezes }: { edges: Edge[]; accounts: Accou
   }))
   const width = columns.length * (W + GAP_X) - GAP_X + 4
   return (
-    <section>
-      <h2>Where the money went</h2>
-      <div className="map">
+      <div className="map" tabIndex={0} role="group" aria-label="Money map, scrolls sideways">
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Map of the stolen money. The list below gives the same facts.">
           <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l8 4-8 4z" /></marker></defs>
           {edges.map((e) => {
@@ -261,21 +309,5 @@ function MoneyMap({ edges, accounts, freezes }: { edges: Edge[]; accounts: Accou
           })}
         </svg>
       </div>
-      <details>
-        <summary>The same as a table</summary>
-        <div className="scroll"><table>
-          <thead><tr><th>Time</th><th>From</th><th>To</th><th className="n">Stolen part</th><th>Payment</th></tr></thead>
-          <tbody>{edges.map((e) => <tr key={e.ref}><td>{time(e.at)}</td><td>{bankName(e.from_bank)} {e.from}</td><td>{e.to_bank === 'CASH' ? 'Cash' : `${bankName(e.to_bank)} ${e.to}`}</td><td className="n">{taka(e.stolen)}</td><td>{e.ref}</td></tr>)}</tbody>
-        </table></div>
-      </details>
-      {freezes.length > 0 && (
-        <div className="scroll"><table>
-          <caption>Freezes</caption>
-          <thead><tr><th>Freeze</th><th>Bank</th><th>Account</th><th className="n">Amount</th><th>State</th><th>Allowed by</th></tr></thead>
-          <tbody>{freezes.map((f) => <tr key={f.freeze_id}><td>{f.freeze_id}</td><td>{bankName(f.bank)}</td><td>{f.account_id}</td><td className="n">{taka(f.amount)}</td>
-            <td>{say(f.status)}, {say(f.kind)}{f.kind === 'TEMPORARY' && f.status === 'ACTIVE' && f.ends_at && ` until ${time(f.ends_at)}`}</td><td>{f.basis}</td></tr>)}</tbody>
-        </table></div>
-      )}
-    </section>
   )
 }
