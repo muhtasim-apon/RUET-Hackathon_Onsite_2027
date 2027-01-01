@@ -138,8 +138,9 @@ Status on 1 Jan 2027. Rows that are not listed have not been tested as such.
 
 | How | Rows |
 |---|---|
-| Automated | EV-01, 02, 03, 05, 06, 08, 09, 10; CA-02, 13; LA-06, 08, 09; MO-01 to 07; PO-01, 02, 08; FA-01 to 08; PT-01 to 06, except that PT-05 is checked without an answer by a model; RE-04 |
+| Automated | EV-01, 02, 03, 05, 06, 08, 09, 10; CA-02, 13; LA-06, 08, 09, and LA-07 for empty and unknown files; linked cases and officer corrections (`optional_test.go`); MO-01 to 07; PO-01, 02, 08; FA-01 to 08; PT-01 to 06, except that PT-05 is checked without an answer by a model; RE-04 |
 | Test Runner, `D1` to `D12`, `test-1` to `test-6` | CA-01, 03, 07, 08, 09, 11, 12; MO-04, 08; PO-04, 05, 08, 09; LA-04 for printed PDFs; FA-02, 05 |
+| Real models, `LIVE_MODELS=1` | LA-04 for a scan, a photo and a picture in Bangla; PT-05: the reply follows a notice that is added, replaced and removed |
 | By eye in the portal | RE-01; PT-07 for loading, errors and Bangla text |
 
 Found by reading the records after runs, and fixed:

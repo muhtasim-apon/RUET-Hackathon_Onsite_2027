@@ -43,8 +43,8 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   let response: Response
   try {
     response = await fetch('/api' + path, {
-      method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers: body === undefined || body instanceof Blob ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'The service does not answer. We keep trying.')

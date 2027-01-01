@@ -71,7 +71,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	routes := httpapi.New(cfg.CityKey, saver, store, log)
-	portal := &httpapi.Portal{Store: store, Log: log}
+	portal := &httpapi.Portal{Store: store, Log: log, Reader: reader}
 	portal.Routes(routes, cfg.WebDir)
 
 	server := &http.Server{

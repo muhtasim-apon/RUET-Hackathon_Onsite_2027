@@ -48,7 +48,8 @@ Judges score the reasons behind choices. Each entry says what we chose, what we 
 | `claude-haiku-5-5` | 16, 15 | 1.3 s | 2.1 s | $0.004 |
 
 Ember and Haiku each missed the amount paid in a purchase dispute. Haiku also missed a receiving account every time, so Go must search for ids as well. Spark is too slow to read every message when a city minute is 9 seconds.
-**Limit:** a small test, written by us. Scanned PDFs are not tested yet.
+**Files:** the same models read PDFs, scans, photos (JPEG, PNG, WebP, GIF) and plain text, so we need no separate OCR. On 1 Jan 2027 both read an invented Bangla receipt picture, a tilted and noisy scanned PDF and a photo of a notice with every checked fact right (`LIVE_MODELS=1 go test -run Live ./internal/adapters/llm`). Ember took 4 to 7 s, Haiku 3 to 4 s. Sound and video are refused, because neither API takes them.
+**Limit:** a small test, written by us. Handwriting is not tested.
 
 ## 9. Prepare bank documents before a run
 **Why:** the library is the same for every run. Extracting once is cheaper and faster, and lets us review the rules by eye.

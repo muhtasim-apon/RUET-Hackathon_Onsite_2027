@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { api, useLive, type Doc, type Notice } from './api'
 import { State } from './Cases'
 import { bankName, date } from './words'
@@ -8,6 +8,8 @@ export function Notices() {
   const [editing, setEditing] = useState<Notice | null>(null)
   const [problem, setProblem] = useState('')
   const [saved, setSaved] = useState('')
+  const [reading, setReading] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
 
   async function change(work: Promise<unknown>, message: string) {
     setProblem('')
@@ -22,15 +24,37 @@ export function Notices() {
       editing ? 'Replaced. The next answer uses the new text.' : 'Published. The next answer uses it.')
     if (done) form.reset()
   }
+  /** Puts the text of a PDF or a picture into the form. The officer checks it and then publishes. */
+  async function readFile(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+    setProblem('')
+    setSaved('')
+    setReading(true)
+    try {
+      const draft = await api<{ title: string; body: string }>('/notices/draft', 'POST', file)
+      const fields = form.current?.elements
+      ;(fields?.namedItem('title') as HTMLInputElement).value = draft.title
+      ;(fields?.namedItem('body') as HTMLTextAreaElement).value = draft.body
+      setSaved('We read the file. Please check the text, above all dates and numbers, and then publish it.')
+    } catch (e) { setProblem((e as Error).message) }
+    input.value = ''
+    setReading(false)
+  }
   return (
     <>
       <div className="title"><h1>Notices</h1></div>
       <p className="muted">Customers' questions are answered from your bank's documents and these notices. A change works from the next answer on.</p>
-      <form className="panel wide" onSubmit={submit} key={editing?.id ?? 'new'}>
+      <form className="panel wide" onSubmit={submit} ref={form} key={editing?.id ?? 'new'}>
         <h2>{editing ? 'Replace a notice' : 'Add a notice'}</h2>
+        <label>Fill in from a file
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/gif,text/plain" onChange={readFile} disabled={reading} />
+          <small>{reading ? 'Reading the file...' : 'Optional: a PDF, a photo, a scan or a text file, up to 4 MB. Nothing is published before you check it.'}</small>
+        </label>
         <label>Title <input name="title" required maxLength={300} defaultValue={editing?.title} /></label>
         <label>Text <textarea name="body" required rows={4} defaultValue={editing?.body} /></label>
-        <div><button>{editing ? 'Replace' : 'Publish'}</button> {editing && <button type="button" className="quiet" onClick={() => setEditing(null)}>Cancel</button>}</div>
+        <div><button disabled={reading}>{editing ? 'Replace' : 'Publish'}</button> {editing && <button type="button" className="quiet" onClick={() => setEditing(null)}>Cancel</button>}</div>
         {problem && <p className="error" role="alert">{problem}</p>}
         {saved && <p role="status">{saved}</p>}
       </form>
