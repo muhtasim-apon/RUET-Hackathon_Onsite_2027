@@ -9,6 +9,7 @@ import { Banks, Cost, Failures, Officers, Runs } from './Admin'
 import { api, useLive, type CaseRow, type Overview, type User } from './api'
 import { CaseList, CasePage, Replies, urgentNow } from './Cases'
 import { Home } from './Home'
+import { Know } from './Know'
 import { Documents, Notices } from './Library'
 import { forgetFilters } from './List'
 import { Logo, SignIn, Waiting } from './SignIn'
@@ -28,6 +29,7 @@ function useRoute() {
 function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [problem, setProblem] = useState('')
+  const route = useRoute()
 
   const refresh = () => api<User | null>('/me').then((u) => { setUser(u); setProblem('') }, (e) => setProblem(e.message))
   useEffect(() => {
@@ -36,6 +38,7 @@ function App() {
     return () => clearInterval(timer)
   }, [])
 
+  if (route === '/know-more') return <Know />
   if (user === undefined) return <p className="center muted">{problem || 'Loading...'}</p>
   if (user === null) return <SignIn onDone={setUser} />
   const signOut = () => api('/signout', 'POST').then(() => { forgetFilters(); location.hash = '/'; setUser(null) })

@@ -46,7 +46,7 @@ export function SignIn({ onDone }: { onDone: (user: User) => void }) {
           <h1>Stolen money crosses banks in minutes.</h1>
           <p>This service follows it, asks the right bank to freeze it, and writes down why.</p>
           <p className="key"><span><i className="gone" />Stolen payment</span><span><i className="trace" />Our trace</span><span><i className="held" />Frozen</span></p>
-          <p className="hint">Move your pointer over a stolen payment to freeze it.</p>
+          <a className="button knowmore" href="#/know-more">Know more<Icon name="next" /></a>
         </div>
       </section>
       <div className="entry">
