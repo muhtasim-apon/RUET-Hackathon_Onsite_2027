@@ -38,4 +38,11 @@ Test Runner (Docker must be running):
 
 Dashboard `http://localhost:12027`, docs `/docs`. Register the backend as `http://host.docker.internal:9000/events`. The server must listen on `0.0.0.0`.
 
-Add build, test and run commands here as soon as the code exists.
+Development, from the project folder (settings come from `.env`, copied from `.env.example`):
+
+    docker compose up -d                        # PostgreSQL on port 5434, with the golden and golden_test databases
+    go run ./cmd/server                         # the service on port 9000
+    gofmt -l . && go vet ./... && go test ./... # before every commit; the tests need PostgreSQL
+    sh deploy/race.sh                           # race detector, in a Linux container; before every deployment
+
+Each test gets its own database schema (`internal/adapters/postgres/pgtest`) and a fake city (`internal/fakecity`), so tests need no keys and can run together.

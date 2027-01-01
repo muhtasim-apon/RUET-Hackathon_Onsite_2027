@@ -1,0 +1,19 @@
+# Local database only. Port 5434 avoids other Postgres servers on the laptop.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: golden
+      POSTGRES_PASSWORD: golden
+      POSTGRES_DB: golden
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - golden-data:/var/lib/postgresql/data
+      - ./deploy/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U golden"]
+      interval: 2s
+      retries: 20
+volumes:
+  golden-data:

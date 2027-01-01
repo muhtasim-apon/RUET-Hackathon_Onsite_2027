@@ -1,0 +1,29 @@
+# Render setup. Values marked "sync: false" are typed in by the team and never stored here.
+services:
+  - type: web
+    name: golden-hour
+    runtime: docker
+    plan: starter        # paid: a free service sleeps, and would miss events
+    region: singapore
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: golden-hour-db
+          property: connectionString
+      - key: CITY_ENV
+        value: test-runner
+      - key: CITY_URL
+        sync: false
+      - key: CITY_KEY
+        sync: false
+      - key: MODEL_API_KEY
+        sync: false
+      - key: CLAUDE_API_KEY
+        sync: false
+databases:
+  - name: golden-hour-db
+    plan: free           # expires after 30 days
+    region: singapore
+    ipAllowList: []      # reachable only from inside Render
