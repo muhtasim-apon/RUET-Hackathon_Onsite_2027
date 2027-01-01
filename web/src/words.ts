@@ -6,6 +6,9 @@ export const usd = (n: number) => '$' + n.toFixed(n < 0.1 ? 4 : 2)
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 export const time = (at: string | null) => (at ? clock.format(new Date(at)) : '')
+const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' })
+/** The day in Dhaka as 2027-01-01, to compare with a date field. */
+export const dayOf = (at: string | null) => (at ? isoDay.format(new Date(at)) : '')
 export const date = (at: string | null) => (at ? day.format(new Date(at)) : '')
 
 export const banks: Record<string, string> = {
