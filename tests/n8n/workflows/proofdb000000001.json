@@ -1,0 +1,82 @@
+{
+  "id": "proofdb000000001",
+  "name": "3 Proof database",
+  "active": false,
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "find-faults",
+      "name": "Find faults",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT 'answer key' AS claim_id, account_id, problem AS fault, NULL::bigint AS taka FROM proof.key_problem\nUNION ALL\nSELECT * FROM proof.faults($1)",
+        "options": {
+          "queryReplacement": "={{ [$env.PROOF_LABEL] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "proofdb000000001",
+          "name": "Proof database (local, no secret)"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "judge",
+      "name": "Judge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const faults = $input.all().map((i) => i.json).filter((f) => f.fault);\nif (faults.length) {\n  const lines = faults.map((f) => `${f.claim_id} ${f.account_id ?? ''}: ${f.fault}${f.taka ? ` (${f.taka} Tk)` : ''}`);\n  throw new Error(`PROOF FAILED for \"${$env.PROOF_LABEL}\": ${lines.join(' | ')}`);\n}\nreturn [{ json: { result: 'PROOF PASSED', label: $env.PROOF_LABEL } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Find faults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find faults": {
+      "main": [
+        [
+          {
+            "node": "Judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

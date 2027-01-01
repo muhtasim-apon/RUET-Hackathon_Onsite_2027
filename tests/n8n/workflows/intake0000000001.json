@@ -1,0 +1,125 @@
+{
+  "id": "intake0000000001",
+  "name": "1 Event intake",
+  "active": false,
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "plan",
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// CONNECTION_CHECK is the one event that must change nothing, so it is safe to send.\nconst check = JSON.stringify({ run_id: 'R-0', n: 0, at: '2027-01-01T20:00:00+06:00', kind: 'CONNECTION_CHECK' });\n// Only the kind of key is named here. The key itself is added in the next node, so it is not saved.\nconst cases = [\n  { name: 'no key', auth: 'none', body: check, want: 401 },\n  { name: 'wrong key', auth: 'wrong', body: check, want: 401 },\n  { name: 'key without Bearer', auth: 'bare', body: check, want: 401 },\n  // n8n repairs a broken body marked application/json, so this one is sent as plain text.\n  { name: 'broken JSON', auth: 'good', body: '{\"run_id\":', type: 'text/plain', want: 400 },\n];\nfor (let i = 1; i <= 30; i++) cases.push({ name: `same event, copy ${i}`, auth: 'good', body: check, want: 200 });\nreturn cases.map((json) => ({ json }));"
+      }
+    },
+    {
+      "id": "send-all-at-once",
+      "name": "Send all at once",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVENT_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ ({ none: '', wrong: 'Bearer wrong', bare: $env.CITY_KEY, good: 'Bearer ' + $env.CITY_KEY })[$json.auth] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ $json.type ?? 'application/json' }}",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "judge",
+      "name": "Judge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const sent = $('Plan').all();\nconst faults = [];\n$input.all().forEach((item, i) => {\n  const { name, want } = sent[i].json;\n  const got = item.json.statusCode ?? 'no answer within 5 seconds';\n  if (got !== want) faults.push(`${name}: wanted ${want}, got ${got}`);\n});\nif (faults.length) throw new Error(`INTAKE FAILED: ${faults.join(' | ')}`);\nreturn [{ json: { result: 'INTAKE PASSED', checks: sent.length } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Send all at once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send all at once": {
+      "main": [
+        [
+          {
+            "node": "Judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

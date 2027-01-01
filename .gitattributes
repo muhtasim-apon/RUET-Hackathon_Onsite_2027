@@ -1,0 +1,2 @@
+# Same line endings on every computer. Windows endings break deploy/race.sh and make gofmt list every file.
+* text=auto eol=lf
