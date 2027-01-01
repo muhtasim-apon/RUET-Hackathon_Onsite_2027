@@ -86,3 +86,10 @@ func TestConfirmingAboveTheLimitNeedsThePolice(t *testing.T) {
 		t.Errorf("25001: %v", got)
 	}
 }
+
+func TestTemporaryRuleNeedsADuration(t *testing.T) { // a model once read "confirm again" as "temporary"
+	r := Rule{Bank: "DOEL", Doc: "DW-X1", Kind: Temporary, Needs: []string{Trace}}
+	if r.Validate() == nil {
+		t.Error("accepted a temporary rule without a duration")
+	}
+}

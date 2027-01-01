@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ type reader struct {
 	matter string
 	down   bool
 	file   llm.FileClaims
+	rules  []policy.Rule // what the models make of a rule change
 }
 
 var errDown = errors.New("no model answers")
@@ -62,6 +64,9 @@ func (r reader) WriteReply(context.Context, string, string) (string, []llm.Call,
 	return "", nil, errDown
 }
 func (r reader) ReviseRules(context.Context, string, string, string, string, string, string, []byte) ([]policy.Rule, []llm.Call, error) {
+	if r.rules != nil {
+		return r.rules, nil, nil
+	}
 	return nil, nil, errDown
 }
 
@@ -215,12 +220,40 @@ func TestWorksWithoutAnyModel(t *testing.T) {
 
 func TestMissingEvidenceIsAddedAfterARefusal(t *testing.T) {
 	w := newTown(t, reader{matter: llm.MatterMoneyStolen})
-	w.RefuseFreezes("EVIDENCE_MISSING")
+	w.Refuse("REQUEST_FREEZE", "EVIDENCE_MISSING")
 	w.report(theft)
 	w.frozen()
 	got := w.Done("REQUEST_FREEZE")
 	if len(got) != 2 || len(got[1].Evidence) <= len(got[0].Evidence) {
 		t.Errorf("freeze requests: %+v", got)
+	}
+}
+
+// After a rule change, a freeze must meet the new rule in full, also when a model misreads the document.
+func TestRuleChangeIsConfirmedWithItsEvidence(t *testing.T) {
+	for name, needs := range map[string][]string{
+		"read as temporary":     {policy.Trace, policy.Statement},
+		"new evidence not seen": {policy.Trace},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newTown(t, reader{matter: llm.MatterMoneyStolen, rules: []policy.Rule{{Bank: "NEON", Doc: "NB-X9", Kind: policy.Temporary, TemporaryMinutes: 30, Needs: needs}}})
+			if len(needs) == 1 {
+				w.Refuse("CONFIRM_FREEZE", "EVIDENCE_MISSING")
+			}
+			w.report(theft)
+			w.frozen()
+			w.n++
+			w.post(fakecity.Event("R-1", w.n, "RULE_CHANGE", map[string]any{"bank": "NEON", "withdrawn": "NB-M03", "freezes_under_review": []string{"FZ-NB-9002"},
+				"document": map[string]any{"id": "NB-X9", "issuer": "NEON", "title": "Change", "issued": "2027-01-01", "effective": "2027-01-01", "format": "TEXT", "body": "A statement is needed now."}}))
+			w.eventually("the freeze is confirmed with a statement", func() bool {
+				for _, a := range w.Done("CONFIRM_FREEZE") {
+					if a.Refused == "" && a.Basis == "NB-X9" && slices.ContainsFunc(a.Evidence, func(id string) bool { return strings.HasPrefix(id, "ST-") }) {
+						return true
+					}
+				}
+				return false
+			})
+		})
 	}
 }
 

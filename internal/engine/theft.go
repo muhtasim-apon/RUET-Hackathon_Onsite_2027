@@ -505,10 +505,11 @@ func (w *work) keep(ctx context.Context, trace *money.Trace) error {
 
 // confirm confirms a freeze under a rule in force, once its evidence is complete.
 func (w *work) confirm(ctx context.Context, f postgres.Freeze, h *money.Holding) (started bool, err error) {
-	refused := 0
+	refused, missing := 0, false
 	for _, a := range w.actions {
 		if a.Type == actConfirm && a.req.FreezeID == f.FreezeID && (a.Status == "REJECTED" || a.Status == "FAILED") {
 			refused++
+			missing = missing || a.res.Reason == "EVIDENCE_MISSING"
 		}
 	}
 	if refused >= maxAttempts {
@@ -526,8 +527,18 @@ func (w *work) confirm(ctx context.Context, f postgres.Freeze, h *money.Holding)
 		}
 		return 0
 	})
-	for _, rule := range rules {
+	needsOf := func(rule policy.Rule) []string {
 		needs := rule.NeedsToConfirm(f.Amount)
+		if f.Status == "UNDER_REVIEW" { // the rule changed: the freeze must meet the new one in full
+			needs = unique(append(needs, rule.NeedsFor(f.Amount)...))
+		}
+		if missing { // we misread the document, so we give all we can
+			needs = unique(append(needs, policy.AccountCheck, policy.Statement))
+		}
+		return needs
+	}
+	for _, rule := range rules {
+		needs := needsOf(rule)
 		if proof.has(needs, f.Amount) {
 			evidence := proof.list(needs, f.Amount)
 			if err := w.decide(ctx, postgres.Decision{Choice: "CONFIRM", Certainty: w.c.Certainty, Evidence: evidence, Documents: []string{rule.Doc},
@@ -538,7 +549,7 @@ func (w *work) confirm(ctx context.Context, f postgres.Freeze, h *money.Holding)
 		}
 	}
 	for _, rule := range rules {
-		for _, needed := range rule.NeedsToConfirm(f.Amount) {
+		for _, needed := range needsOf(rule) {
 			if proof.get(needed, f.Amount) == "" {
 				if _, err := w.obtain(ctx, needed, h, f.Amount); err != nil {
 					return false, err

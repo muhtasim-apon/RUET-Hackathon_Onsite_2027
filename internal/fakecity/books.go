@@ -23,7 +23,7 @@ type books struct {
 	cases          map[string]string // message -> case
 	actions        []*Action
 	actionFailures map[string][]Failure
-	refusals       []string
+	refusals       map[string][]string // action type -> reasons
 	closed         map[string]string
 }
 
@@ -76,11 +76,11 @@ func (c *City) FailAction(kind string, failures ...Failure) {
 	c.bank.actionFailures[kind] = append(c.bank.actionFailures[kind], failures...)
 }
 
-// RefuseFreezes makes banks refuse the coming freeze requests for these reasons.
-func (c *City) RefuseFreezes(reasons ...string) {
+// Refuse makes banks refuse the coming requests of one type for these reasons.
+func (c *City) Refuse(kind string, reasons ...string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.bank.refusals = append(c.bank.refusals, reasons...)
+	c.bank.refusals[kind] = append(c.bank.refusals[kind], reasons...)
 }
 
 // Done lists the actions of one type that really happened.
@@ -121,7 +121,7 @@ func (b *books) kind(account string) string {
 				kind = "TEMPORARY"
 			}
 		}
-		if a.Type == "CONFIRM_FREEZE" && a.FreezeID == "FZ-"+account && !b.now().Before(a.ready) {
+		if a.Type == "CONFIRM_FREEZE" && a.FreezeID == "FZ-"+account && a.Refused == "" && !b.now().Before(a.ready) {
 			kind = "PERMANENT"
 		}
 	}
@@ -132,11 +132,11 @@ func (b *books) result(a *Action) any {
 	if b.now().Before(a.ready) {
 		return nil
 	}
+	if a.Refused != "" {
+		return map[string]any{"status": "REJECTED", "reason": a.Refused}
+	}
 	switch a.Type {
 	case "REQUEST_FREEZE":
-		if a.Refused != "" {
-			return map[string]any{"status": "REJECTED", "reason": a.Refused}
-		}
 		return map[string]any{"status": "ACCEPTED", "freeze_id": "FZ-" + a.AccountID, "kind": b.kind(a.AccountID)}
 	case "ASK_CALLER":
 		if a.Info == "POLICE_REPORT" {
@@ -166,6 +166,7 @@ func (c *City) addBooks(mux *http.ServeMux) {
 	b := &c.bank
 	b.accounts, b.transfers, b.lists = map[string]map[string]any{}, map[string]map[string]any{}, map[string][]map[string]any{}
 	b.cases, b.closed, b.actionFailures = map[string]string{}, map[string]string{}, map[string][]Failure{}
+	b.refusals = map[string][]string{}
 
 	get := func(path string, find func(id string) any) {
 		mux.HandleFunc("GET /v1/runs/{run}"+path, func(w http.ResponseWriter, r *http.Request) {
@@ -253,8 +254,8 @@ func (c *City) act(w http.ResponseWriter, r *http.Request) {
 				return map[string]any{"action_id": old.ID, "ready_at": old.ready}
 			}
 		}
-		if a.Type == "REQUEST_FREEZE" && len(b.refusals) > 0 {
-			a.Refused, b.refusals = b.refusals[0], b.refusals[1:]
+		if planned := b.refusals[a.Type]; len(planned) > 0 {
+			a.Refused, b.refusals[a.Type] = planned[0], planned[1:]
 		}
 		a.ID = fmt.Sprintf("A-%d", len(b.actions)+1)
 		a.ready = b.now().Add(time.Duration(actionMinutes[a.Type]) * time.Minute)

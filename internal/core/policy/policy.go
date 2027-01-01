@@ -78,6 +78,9 @@ func (r Rule) Validate() error {
 	if r.Kind != Permanent && r.Kind != Temporary {
 		return fmt.Errorf("%s: unknown kind %q", r.Doc, r.Kind)
 	}
+	if r.Kind == Temporary && r.TemporaryMinutes <= 0 {
+		return fmt.Errorf("%s: a temporary freeze without a duration", r.Doc)
+	}
 	for _, need := range slices.Concat(r.Needs, r.ReleaseNeeds) {
 		if !slices.Contains([]string{Trace, AccountCheck, Statement, PoliceReport, Approval}, need) {
 			return fmt.Errorf("%s: unknown evidence %q", r.Doc, need)

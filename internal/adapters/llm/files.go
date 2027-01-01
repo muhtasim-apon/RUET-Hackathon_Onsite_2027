@@ -118,7 +118,7 @@ const rulePrompt = `A bank has changed a rule about freezing accounts. You get t
 
 - The new document replaces the withdrawn one. Rules from other documents stay as they are, unless the new document says otherwise.
 - doc is the id to name as the basis of a request. Use the new document's id where the document says so, or where the old rule came from the withdrawn document.
-- kind: PERMANENT, or TEMPORARY if the freeze ends by itself unless it is confirmed.
+- kind: PERMANENT, or TEMPORARY if every new freeze ends by itself after a stated number of minutes. Confirming existing freezes again after a rule change does not make them temporary.
 - needs: what every freeze request needs. TRACE is a trace of the money. ACCOUNT_CHECK is a check of the receiving account. STATEMENT is the caller's statement. POLICE_REPORT is a police report or GD copy. APPROVAL is an approval by a manager.
 - police_above, approval_above: the amount above which a police report or an approval is also needed. 0 if there is none.
 - max_per_request: the most for one request when further requests are allowed for the rest. max_amount: the most that may be frozen at all. 0 if there is no limit.
