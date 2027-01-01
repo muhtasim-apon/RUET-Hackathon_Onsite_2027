@@ -13,6 +13,7 @@ type Props<T> = {
   choices?: [string, (row: T) => string | string[]][] // one select for each; its options come from the rows
   when?: (row: T) => string | null
   amount?: [string, (row: T) => number]
+  graphs?: (shown: T[], all: T[]) => ReactNode // drawn from the rows that fit the filters
   open: (row: T, close: () => void) => ReactNode
 }
 type View = { words: string; tab: string; picks: Record<string, string>; from: string; to: string; min: string; max: string; sort: string; down: boolean }
@@ -28,11 +29,12 @@ export const forgetFilters = () => views.clear()
 const list = (v: string | string[]) => (Array.isArray(v) ? v : [v]).filter(Boolean)
 
 /** A table with search, filters, sorting and a pop-up for each row. On a phone each row becomes a card. */
-export function List<T>({ id, title, intro, action, empty, rows, error, rowKey, text, columns, tabs, choices = [], when, amount, open }: Props<T>) {
+export function List<T>({ id, title, intro, action, empty, rows, error, rowKey, text, columns, tabs, choices = [], when, amount, graphs, open }: Props<T>) {
   const [view, setView] = useState<View>(views.get(id) ?? fresh)
   const [more, setMore] = useState(false)
   const [limit, setLimit] = useState(PAGE)
   const [opened, setOpened] = useState('')
+  const [wide] = useState(() => matchMedia('(min-width: 861px)').matches) // on a phone the graphs start folded
   const change = (part: Partial<View>) => { const next = { ...view, ...part }; views.set(id, next); setView(next); setLimit(PAGE) }
 
   // a restarted Test Runner uses the same run names again, so two rows can look the same
@@ -120,6 +122,9 @@ export function List<T>({ id, title, intro, action, empty, rows, error, rowKey, 
       </div>
 
       <State error={error} loading={!rows && !error} />
+      {graphs && !!found?.length && (
+        <details className="graphs" open={wide}><summary>Graphs</summary><div>{graphs(found, rows!)}</div></details>
+      )}
       {found?.length === 0 && <p className="empty">{narrowed ? 'Nothing fits this search and these filters.' : empty}</p>}
       {!!found?.length && (
         <div className="scroll"><table className="rows">

@@ -263,6 +263,17 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
 .box .edge { fill: #b5adc8; stroke: none }
 .box.held .edge { fill: var(--held) } .box.gone .edge { fill: var(--gone) } .box.moving .edge { fill: var(--moving) } .box.start .edge { fill: #3a6fc4 }
 
+/* Graphs above a list */
+.graphs { margin: 0 0 1.2rem } .graphs summary { cursor: pointer; width: fit-content; font-weight: 600; color: var(--brand); padding: .3rem 0 } .graphs > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.2rem; margin-top: .4rem }
+.graph { margin: 0; min-width: 0 }
+.upright { list-style: none; display: flex; justify-content: space-around; gap: .6rem; margin: 0; padding: 0 } .upright li { flex: 1; min-width: 0; max-width: 9rem; text-align: center } .upright small { padding-top: .4rem; overflow-wrap: anywhere; line-height: 1.25 }
+.plot { height: 10rem; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .3rem; border-bottom: 1px solid #b5adc8 } .plot b { font-size: .93rem }
+.plot i { width: min(3.4rem, 70%); border-radius: 6px 6px 0 0; background: linear-gradient(#7a45b5, var(--brand)); transform-origin: bottom; animation: growup .8s var(--ease); transition: height .5s var(--ease) }
+.ring { display: flex; align-items: center; gap: 1.6rem } .ring svg { width: 11rem; flex: none } .ring circle { fill: none; stroke-width: 17; transform: rotate(-90deg); transform-origin: center; transition: stroke-dasharray .5s var(--ease), stroke-dashoffset .5s var(--ease) }
+.ring text { text-anchor: middle; font-size: 19px; font-weight: 600; fill: var(--ink) } .ring .of { font-size: 11px; font-weight: 400; fill: var(--muted) }
+.ring ul { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0 } .ring li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 2.5rem; align-items: center; gap: .6rem; padding: .28rem 0 } .ring li span { overflow-wrap: anywhere } .ring li i { width: .8rem; height: .8rem; border-radius: 3px } .ring li small { text-align: right }
+.r0 { stroke: #6a35a1; background: #6a35a1 } .r1 { stroke: #d99a1c; background: #d99a1c } .r2 { stroke: #1f6fb5; background: #1f6fb5 } .r3 { stroke: #c42a63; background: #c42a63 } .r4 { stroke: #857aa3; background: #857aa3 }
+
 /* Sign in */
 .signin { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) }
 .pitch { position: relative; margin: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 2rem 2.6rem; color: #fff; background: linear-gradient(160deg, var(--midnight), #2c1a52 55%, #5d1d5b); overflow: hidden; cursor: crosshair }
@@ -325,6 +336,7 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
 .stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 1rem 1rem } .stage img { max-width: 100%; max-height: calc(100dvh - 5rem); width: 200rem; object-fit: contain; cursor: zoom-in; animation: pop .3s var(--ease) } .stage.zoomed { display: block; overflow: auto } .stage.zoomed img { width: max(170vw, 90rem); max-width: none; max-height: none; cursor: zoom-out }
 
 @keyframes hour { from { stroke-dashoffset: 100 } to { stroke-dashoffset: 0 } }
+@keyframes growup { from { transform: scaleY(0) } }
 @keyframes turn { to { transform: rotate(360deg) } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) } }
 @keyframes drop { from { opacity: 0; transform: translateY(-8px) } }
@@ -349,6 +361,7 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
   .burger { display: inline-flex } .top { padding: .4rem .7rem; gap: .4rem } .me > span:last-child, .link-state { display: none } .memenu { right: .7rem }
   main { padding: 1.2rem 1rem 3rem } .banner { padding: .6rem 1rem }
   input, select, textarea { font-size: 16px !important }
+  .ring { flex-direction: column } .ring ul { width: 100% }
   .hero { grid-template-columns: minmax(0, 1fr); padding: 1.3rem; gap: 1rem } .hero .big { font-size: 2.6rem }
   .morefilters { display: inline-flex } .filters { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)) } .filters.open { display: grid; animation: drop .2s var(--ease) } .sorter { display: grid !important }
   .tabs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1.1rem; padding-inline: 1.1rem }
@@ -387,7 +400,7 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
 @media print {
   :root { font-size: 11pt; background: #fff }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; animation: none !important }
-  aside, .top, .shade, .tools, .toast, .banner, .jump, .back, .go, .hint, button, .sheet > footer, .all, .title .inline { display: none !important }
+  aside, .top, .shade, .tools, .graphs, .toast, .banner, .jump, .back, .go, .hint, button, .sheet > footer, .all, .title .inline { display: none !important }
   .rows th button { display: inline !important } .rows th button::after { content: none }
   thead { display: table-row-group }
   .app, .app.narrow { display: block } main { padding: 0; max-width: none }
