@@ -269,7 +269,7 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
 .network { position: absolute; inset: 0; width: 100%; height: 100% }
 .pitch > :not(canvas) { position: relative; pointer-events: none }
 .pitch h1 { font-size: clamp(1.7rem, 3vw, 2.5rem); max-width: 15em; margin-bottom: .7rem }
-.pitch p { max-width: 32rem; color: #e2daf2 } .pitch .brand { color: #fff } .pitch .hint { margin: 0; font-size: .92rem }
+.pitch p { max-width: 32rem; color: #e2daf2 } .pitch .brand { color: #fff } .pitch > div > .knowmore { pointer-events: auto; background: var(--gold); border-color: var(--gold); color: #2b1400; min-height: 2.9rem; padding-inline: 1.4rem; margin-top: .5rem } .knowmore .icon { transition: transform .25s var(--ease) } .knowmore:hover .icon { transform: translateX(5px) }
 .pitch .gone { background: #ff5a76 } .pitch .held { background: #4fd6a0 }
 .entry { position: relative; overflow: hidden; display: grid; place-items: center; padding: 2rem; background: linear-gradient(200deg, #fdf3df, #f3ecfa 45%, #e4daf4) }
 .entry .form { position: relative; gap: 1.15rem; width: 100%; max-width: 26rem; padding: 1.8rem; border-radius: 16px; background: #fff; border: 1px solid #e0d6f0; box-shadow: 0 1px 2px #1c183014, 0 28px 60px -28px #3a1b5c80; animation: rise .5s var(--ease) }
@@ -287,6 +287,42 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
 .dial .tick { stroke-width: 1.1 } .dial .tick.hour { stroke-width: 2.8; stroke: #8d6cc0 }
 .dial .gold { transform: rotate(-90deg); transform-origin: center }
 .dial .gold { stroke: var(--gold); stroke-width: 5; stroke-dasharray: 100; animation: hour 60s linear infinite } .dial .hand { stroke: var(--gold); stroke-width: 1.5; transform-origin: 200px 200px; animation: turn 60s linear infinite }
+
+/* Know more: the public page */
+.know { background: linear-gradient(#f5f4f9, #f1ebfa 40%, #f8f1e6) }
+.cover { position: relative; min-height: 88vh; display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; padding: 1.5rem clamp(1.1rem, 5vw, 4.5rem) 2.2rem; color: #fff; background: linear-gradient(150deg, var(--midnight), #2c1a52 55%, #6b1f5c); overflow: hidden }
+.cover > :not(canvas) { position: relative } .cover .network { left: 36%; width: 64%; opacity: .8 }
+.coverbar { display: flex; justify-content: space-between; align-items: center }
+.button.light { background: #ffffff1f; border-color: #ffffff59; box-shadow: none } .button.light:hover { background: #fff; color: var(--plum); filter: none }
+.covertext { max-width: 34rem; animation: rise .7s var(--ease) } .covertext h1 { font-size: clamp(2.1rem, 5vw, 3.7rem); line-height: 1.08 } .covertext p { margin: 1.1rem 0 1.5rem; font-size: 1.15rem; color: #e2daf2 } .covertext .go-in { border-color: #ffffff40; padding-inline: 1.4rem }
+.cover dl { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem 2rem; padding-top: 1.3rem; border-top: 1px solid #ffffff33 }
+.cover dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end } .cover dd { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 600; color: #ffd37a } .cover dt { color: #ddd3ef; font-size: .93rem }
+.partnav { position: sticky; top: 0; z-index: 3; display: flex; justify-content: safe center; gap: .3rem; padding: .6rem 1rem; overflow-x: auto; background: #fff; border-bottom: 1px solid var(--line) }
+.partnav button { background: none; border-color: transparent; box-shadow: none; color: var(--muted); flex: none } .partnav button:hover { background: var(--soft); color: var(--brand-dark); transform: none; filter: none } .partnav button[aria-current] { color: #fff; background: linear-gradient(90deg, #5a2a8c, #a02d6b) }
+.know main { max-width: 82rem; margin: auto; padding: 0 clamp(.8rem, 3vw, 2rem) 4rem } .know section { padding-top: 4.5rem; scroll-margin-top: .5rem }
+.parthead h2 { font-size: clamp(1.6rem, 3.4vw, 2.4rem); line-height: 1.15; margin: 0 0 .5rem; color: var(--plum) } .parthead p { font-size: 1.1rem; color: var(--muted); margin-bottom: 1.6rem; max-width: 42rem }
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s var(--ease), transform .7s var(--ease) } .reveal.seen { opacity: 1; transform: none }
+.figure, .tracing, .bench { background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); margin-bottom: 1.8rem; overflow: hidden }
+.figurehead { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.1rem 1.4rem; border-bottom: 1px solid var(--line) } .figurehead h3 { margin: 0; font-size: 1.25rem } .figurehead p { margin: 0; color: var(--muted) }
+.sheetimg { display: block; width: 100%; padding: .6rem; min-height: 0; background: #fff; border: 0; border-radius: 0; box-shadow: none; cursor: zoom-in } .sheetimg:hover { transform: none; filter: none; box-shadow: none }
+.sheetimg img { display: block; width: 100%; height: auto; clip-path: inset(0 100% 0 0); transition: clip-path 1.5s .15s cubic-bezier(.5, 0, .2, 1) } .seen .sheetimg img { clip-path: inset(0) }
+.tracing { padding: 1.3rem; color: #fff; background: linear-gradient(150deg, #1b1942, #33205c); border: 0 } .tracing small { color: #c6bbdf }
+.scene { overflow-x: auto } .scene svg { display: block; width: 100%; min-width: 44rem }
+.place { opacity: .13; transition: opacity .5s } .place.on { opacity: 1 } .place rect { fill: #2b2760; stroke: #8f83c9; stroke-width: 1.5; transition: fill .5s, stroke .5s, stroke-width .5s }
+.scene text { fill: #ded6f2; font-size: 14px; text-anchor: middle } .scene .name { font-weight: 600; fill: #fff; font-size: 16px } .scene .sum { fill: #ffd37a; font-weight: 600 }
+.cash.on rect { fill: #5a1f39; stroke: #ff5a76 } .judged rect { stroke: #ff5a76; stroke-width: 4 } .ruled rect { stroke: #f5bd4f; stroke-width: 4 } .frozen rect { fill: #11593f; stroke: #4fd6a0; stroke-width: 4 } .scene .frozen .sum { fill: #b6f5d8 }
+.way path { fill: none; stroke: #ff5a76; stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .9s var(--ease) } .way.on path { stroke-dashoffset: 0 } .way circle { fill: #ff9db0 } .way text { opacity: 0; transition: opacity .5s .4s } .way.on text { opacity: 1 }
+.tracing ol { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; margin: 1rem 0; padding: 0 }
+.tracing ol button { width: 100%; height: 100%; white-space: normal; text-align: left; justify-content: flex-start; font-size: .93rem; line-height: 1.25; background: #ffffff14; border-color: #ffffff2e; box-shadow: none } .tracing ol b { display: grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #ffffff26 } .tracing ol .done b { background: #1d8a62 } .tracing ol button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: #2b1400 }
+.say { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem } .say p { margin: 0; font-size: 1.15rem; animation: rise .4s var(--ease) }
+.bench { padding: 1.4rem } .benchhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem } .benchhead h3 { margin: 0; font-size: 1.25rem }
+.picks { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #efe9f8 } .picks button { background: none; border: 0; box-shadow: none; color: var(--muted); min-height: 2.2rem } .picks button:hover { transform: none; filter: none; color: var(--brand) } .picks button[aria-pressed=true] { background: #fff; color: var(--brand-dark); box-shadow: 0 1px 4px #3a1b5c40 }
+.bench dl { display: grid; gap: .9rem; margin: 1.3rem 0 } .bench dl div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); align-items: center; gap: 1rem } .bench dt { font-weight: 600 } .bench dd { margin: 0; display: flex; align-items: center; gap: .7rem; font-weight: 500 }
+.bench dd i { height: 2.4rem; min-width: 3px; border-radius: 0 6px 6px 0; background: #8f83b5; transition: width .9s var(--ease); flex: none; transform-origin: left } .seen .bench dd i { animation: grow 1s var(--ease) } .bench .m0 i { background: var(--gone) } .bench .m1 i { background: linear-gradient(90deg, #5a2a8c, #8a3fc0) }
+.end { text-align: center; padding-top: 1.5rem }
+.viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--midnight); color: #fff } .viewer[open] { display: flex; flex-direction: column; animation: fade .2s }
+.viewer header { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem } .viewer header span { flex: 1; color: #cbbfe6; margin-left: .4rem; white-space: nowrap }
+.stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 1rem 1rem } .stage img { max-width: 100%; max-height: calc(100dvh - 5rem); width: 200rem; object-fit: contain; cursor: zoom-in; animation: pop .3s var(--ease) } .stage.zoomed { display: block; overflow: auto } .stage.zoomed img { width: max(170vw, 90rem); max-width: none; max-height: none; cursor: zoom-out }
 
 @keyframes hour { from { stroke-dashoffset: 100 } to { stroke-dashoffset: 0 } }
 @keyframes turn { to { transform: rotate(360deg) } }
@@ -331,13 +367,19 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: .4rem
   .sheet > header { padding-left: 1.1rem } .sheet > .body { padding: 1.1rem } .sheet > footer { padding: .8rem 1.1rem } .sheet > footer .space { display: none } .sheet > footer > * { flex: 1 }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)) } .person { flex-direction: column; align-items: stretch } .person .avatar { align-self: center }
   .title > button, .title > .inline { flex: 1 } .title > div { flex-basis: 100% } .title > .space { display: none }
-  .signin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr } .pitch { min-height: 27rem; padding: 1.2rem 1.3rem } .network { top: 3.2rem; height: 12.5rem } .pitch .hint { display: none } .pitch .key { margin-bottom: 0 } .entry { place-items: start center; padding: 1.4rem 1rem 2rem } .entry .form { padding: 1.3rem }
+  .signin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr } .pitch { min-height: 30.5rem; padding: 1.2rem 1.3rem } .network { top: 3.2rem; height: 12.5rem } .pitch .key { margin-bottom: 0 } .entry { place-items: start center; padding: 1.4rem 1rem 2rem } .entry .form { padding: 1.3rem }
+}
+
+@media screen and (max-width: 860px) {
+  .cover { min-height: 0 } .cover .network { inset: 0; top: 0; left: 0; width: 100%; height: 100%; opacity: .28 } .covertext { padding: 2rem 0 } .cover dl { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .partnav { justify-content: flex-start } .know section { padding-top: 3rem } .tracing ol { grid-template-columns: repeat(2, minmax(0, 1fr)) } .figurehead { padding: .9rem 1rem } .sheetimg { padding: .2rem }
+  .bench dl div { grid-template-columns: minmax(0, 1fr); gap: .2rem } .viewer header strong { font-size: .95rem } .viewer header span { visibility: hidden } .viewer header button { padding-inline: .6rem }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important }
+  .way circle { display: none }
   .dial .gold { stroke-dashoffset: 75 } .dial .hand { transform: rotate(90deg) }
-  .pitch .hint { display: none } /* the drawing stands still */
 }
 
 /* Paper: the pop-up alone when one is open, otherwise the page without its frame */
