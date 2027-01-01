@@ -1,0 +1,302 @@
+{
+  "id": "cityruns00000001",
+  "name": "2 City runs",
+  "active": false,
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "problems",
+      "name": "Problems",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $env.PROBLEMS.split(',').map((p) => ({ json: { problem: p.trim() } }));"
+      }
+    },
+    {
+      "id": "one-at-a-time",
+      "name": "One at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "start-run",
+      "name": "Start run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CITY_URL }}/v1/runs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CITY_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ problem: $json.problem, team_url: $env.EVENT_URL, seconds_per_minute: Number($env.SECONDS_PER_MINUTE) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "note-the-time",
+      "name": "Note the time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { run_id: $input.first().json.run_id, began: Date.now() } }];"
+      }
+    },
+    {
+      "id": "wait",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "webhookId": "bench-wait-0001"
+    },
+    {
+      "id": "look-at-run",
+      "name": "Look at run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        120
+      ],
+      "parameters": {
+        "url": "={{ $env.CITY_URL }}/v1/runs/{{ $('Note the time').first().json.run_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CITY_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "finished-or-stuck",
+      "name": "Finished or stuck",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.status === 'ENDED' || ($json.status === 'JOINING' && Date.now() - $('Note the time').first().json.began > 60000) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "judge-run",
+      "name": "Judge run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        40
+      ],
+      "parameters": {
+        "jsCode": "// Facts come only from the City API. The city never says whether we were right,\n// so this checks what no good run may contain, not one \"correct\" answer.\nconst run = $('Look at run').first().json;\nconst problem = $('One at a time').first().json.problem;\nconst faults = [];\nconst inCase = new Set();\n\nif (run.status === 'JOINING') faults.push('a bank was never connected');\n\nfor (const c of run.cases) {\n  c.message_ids.forEach((m) => inCase.add(m));\n  if (!c.closed_at) faults.push(`${c.case_id}: never closed`);\n\n  const held = [];\n  for (const id of c.freeze_ids) {\n    const f = await this.helpers.httpRequest({\n      url: `${$env.CITY_URL}/v1/runs/${run.run_id}/freezes/${id}`,\n      headers: { Authorization: `Bearer ${$env.CITY_KEY}` }, json: true,\n    });\n    await new Promise((r) => setTimeout(r, 150)); // stay under 10 requests a second\n    const ended = f.status === 'RELEASED' || f.status === 'LAPSED';\n    if (!ended && f.kind === 'TEMPORARY') faults.push(`${c.case_id}: ${id} was still temporary at the end`);\n    if (f.status === 'UNDER_REVIEW') faults.push(`${c.case_id}: ${id} was never confirmed under the new rule`);\n    if (f.status === 'ACTIVE' && f.kind === 'PERMANENT') held.push(f);\n  }\n  if (new Set(held.map((f) => f.account_id)).size < held.length) faults.push(`${c.case_id}: one account was frozen twice`);\n  if (['RECOVERED', 'PARTIAL'].includes(c.outcome) && !held.length) faults.push(`${c.case_id}: ${c.outcome}, but nothing is frozen`);\n  if (['LOST', 'REJECTED'].includes(c.outcome) && held.length) faults.push(`${c.case_id}: ${c.outcome}, but money is frozen`);\n}\n// The API does not list direct replies, so these must be checked in our own records.\nconst checkReply = run.messages.filter((m) => !inCase.has(m));\nreturn [{ json: { problem, run_id: run.run_id, cases: run.cases.length, faults, check_these_got_a_reply: checkReply } }];"
+      }
+    },
+    {
+      "id": "verdict",
+      "name": "Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -140
+      ],
+      "parameters": {
+        "jsCode": "const runs = $input.all().map((i) => i.json);\nconst bad = runs.filter((r) => r.faults.length);\nif (bad.length) throw new Error(`RUNS FAILED: ${bad.map((r) => `${r.problem} (${r.run_id}): ${r.faults.join('; ')}`).join(' | ')}`);\nreturn [{ json: { result: 'RUNS PASSED', runs } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Problems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Problems": {
+      "main": [
+        [
+          {
+            "node": "One at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One at a time": {
+      "main": [
+        [
+          {
+            "node": "Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start run": {
+      "main": [
+        [
+          {
+            "node": "Note the time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note the time": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Look at run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look at run": {
+      "main": [
+        [
+          {
+            "node": "Finished or stuck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finished or stuck": {
+      "main": [
+        [
+          {
+            "node": "Judge run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge run": {
+      "main": [
+        [
+          {
+            "node": "One at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

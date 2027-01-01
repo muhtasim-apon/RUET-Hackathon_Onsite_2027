@@ -128,3 +128,17 @@ Verified against the Test Runner's published spec on 1 Jan 2027 (`docs/city-open
 `RECOVERED` all stolen money frozen. `PARTIAL` part of it. `LOST` none. `REJECTED` not a theft, or not a request to act on. `DUPLICATE` another case covers it. `RELEASED` a wrong freeze was lifted. `RELEASE_REFUSED` the freeze stays.
 
 **A freeze that is still temporary or under review when the run ends does not count.**
+
+## Also stated in the Test Runner's `/API.md`
+
+Read on 1 Jan 2027. These points are not in the OpenAPI file, and we have not tested them.
+
+- The same team reference always gives the same key, so a new container does not change it. `R-1` can therefore return under the same key.
+- **The first message (`MSG-`) is not a statement.** Only an `ST-` id is.
+- Evidence lasts the whole run, but statements and police reports count only in the case of the caller who gave them.
+- **A closed case accepts actions again while one of its freezes is under review.**
+- `FREEZE_LAPSED` is not sent for freezes that end with the run.
+- A watch ends early if its case closes.
+- After `BANK_TIMEOUT` there is no `action_id`.
+- `test-1` to `test-6` have two cases each and take 10 to 12 real minutes at 9 seconds a minute.
+- "Send again" in the dashboard repeats an event, which is an easy check for duplicates.

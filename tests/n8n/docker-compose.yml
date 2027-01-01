@@ -1,0 +1,39 @@
+# Autonomous test bench: n8n plus the proof database. Local use only; never deploy it.
+# Start from the repository root:
+#   docker compose --env-file .env -f tests/n8n/docker-compose.yml up -d
+name: golden-hour-tests
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.7.9
+    ports: ["127.0.0.1:5678:5678"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      GENERIC_TIMEZONE: Asia/Dhaka
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # lets nodes read the four values below
+      CITY_KEY: ${CITY_KEY:?put CITY_KEY in .env}
+      # Inside Docker, localhost is the container, so both addresses go through the host.
+      CITY_URL: ${BENCH_CITY_URL:-http://host.docker.internal:12027}
+      EVENT_URL: ${BENCH_EVENT_URL:-http://host.docker.internal:9000/events}
+      PROBLEMS: ${BENCH_PROBLEMS:-D1}
+      SECONDS_PER_MINUTE: ${BENCH_SECONDS_PER_MINUTE:-3}
+      PROOF_LABEL: "${BENCH_PROOF_LABEL:-control: careful minimum}"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./workflows:/bench/workflows:ro
+      - ./credentials:/bench/credentials:ro
+    depends_on:
+      proof-db: {condition: service_healthy}
+
+  proof-db:
+    image: postgres:16
+    ports: ["127.0.0.1:5435:5432"]
+    environment: {POSTGRES_USER: proof, POSTGRES_PASSWORD: proof, POSTGRES_DB: proof}
+    volumes: ["../proof:/docker-entrypoint-initdb.d:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U proof -h 127.0.0.1 -c 'select 1 from proof.scoreboard'"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  n8n-data:
