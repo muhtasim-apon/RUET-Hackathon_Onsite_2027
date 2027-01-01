@@ -1,0 +1,19 @@
+{
+  "status": "Provisional: model choices await our benchmark logs",
+  "models": {
+    "haiku": { "name": "Claude Haiku", "color": "orange" },
+    "muse": { "name": "Meta Muse", "color": "blue" },
+    "luna": { "name": "OpenAI GPT Luna", "color": "violet" },
+    "gemini": { "name": "Gemini 3.8 Flash", "color": "pink" }
+  },
+  "jobs": {
+    "first_read": "haiku",
+    "fraud_signals": "muse",
+    "caller_pdf": "luna",
+    "bank_policy_pdf": "luna",
+    "bangla_reply": "gemini",
+    "english_reply": "haiku",
+    "bank_report": "haiku",
+    "fallback": "haiku"
+  }
+}
