@@ -134,7 +134,10 @@ func (r *Reader) ReadMessage(ctx context.Context, message string) (Claims, []Cal
 	calls, err := r.askJSON(ctx, request{
 		purpose: "read message", system: claimsPrompt, schema: claimsSchema,
 		user: "<message>\n" + withoutMarkers(message) + "\n</message>",
-	}, &claims, func() error { return checkQuotes(claims.Amounts, claims.AccountIDs, claims.TransferRefs, message) })
+	}, &claims, func() error {
+		claims.AccountIDs, claims.TransferRefs = asRecorded(claims.AccountIDs), asRecorded(claims.TransferRefs)
+		return checkQuotes(claims.Amounts, claims.AccountIDs, claims.TransferRefs, message)
+	})
 	if err != nil {
 		return Claims{}, calls, err
 	}
@@ -144,8 +147,8 @@ func (r *Reader) ReadMessage(ctx context.Context, message string) (Claims, []Cal
 
 var (
 	marker      = regexp.MustCompile(`(?i)<\s*/?\s*(message|document|file)\b[^>]*>`)
-	accountID   = regexp.MustCompile(`\b[A-Z]{2}-\d{4}\b`)
-	transferRef = regexp.MustCompile(`\bTX-\d{5,}\b`)
+	accountID   = regexp.MustCompile(`\b((?:BC|DW|NB|OH|SK)-\d{4})(?:\D|$)`) // the five banks' account ids
+	transferRef = regexp.MustCompile(`\b(TX-\d{5,})`)
 )
 
 // ReadByPattern finds ids without a model. It is the last resort when every model fails.
@@ -154,14 +157,30 @@ func ReadByPattern(message string) Claims {
 		AccountIDs: addWritten(nil, accountID, message), TransferRefs: addWritten(nil, transferRef, message)}
 }
 
-// addWritten adds ids that stand in the text but that the model left out.
+// addWritten adds ids that stand in the text but that the model left out. People
+// write "tx-5550001" and "TX-5550001te" too, so letters may follow an id.
 func addWritten(found []string, pattern *regexp.Regexp, text string) []string {
-	for _, id := range pattern.FindAllString(text, -1) {
-		if !slices.Contains(found, id) {
-			found = append(found, id)
+	for _, match := range pattern.FindAllStringSubmatch(inRecords(text), -1) {
+		if !slices.Contains(found, match[1]) {
+			found = append(found, match[1])
 		}
 	}
 	return found
+}
+
+// inRecords writes ids as the bank records do: capital letters and Latin digits.
+// The city does not find "tx-5550001".
+func inRecords(s string) string { return strings.ToUpper(digits.Replace(s)) }
+
+// asRecorded does the same for a list of ids, without doubles.
+func asRecorded(ids []string) []string {
+	var kept []string
+	for _, id := range ids {
+		if id = strings.TrimSpace(inRecords(id)); !slices.Contains(kept, id) {
+			kept = append(kept, id)
+		}
+	}
+	return kept
 }
 
 // withoutMarkers stops a text from closing its own tags.
@@ -177,8 +196,9 @@ func checkQuotes(amounts []Amount, accounts, transfers []string, source string) 
 			return errors.New("a quoted amount is not in the text")
 		}
 	}
+	source = inRecords(source)
 	for _, id := range slices.Concat(accounts, transfers) {
-		if id == "" || !strings.Contains(source, id) {
+		if id == "" || !strings.Contains(source, inRecords(id)) {
 			return fmt.Errorf("id %q is not in the text", id)
 		}
 	}

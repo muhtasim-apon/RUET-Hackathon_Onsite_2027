@@ -21,6 +21,7 @@ type Config struct {
 	// Model keys may be empty. Then that provider is not used.
 	MetaAPIKey   string
 	ClaudeAPIKey string
+	OpenAIAPIKey string
 
 	// The portal's admin. Without these, nobody can sign in as admin.
 	AdminEmail    string
@@ -52,6 +53,7 @@ func Load(envFile string) (Config, error) {
 
 		MetaAPIKey:   get("MODEL_API_KEY", ""),
 		ClaudeAPIKey: get("CLAUDE_API_KEY", ""),
+		OpenAIAPIKey: get("OPENAI_API_KEY", ""),
 
 		AdminEmail:    strings.ToLower(get("ADMIN_EMAIL", "")),
 		AdminPassword: get("ADMIN_PASSWORD", ""),

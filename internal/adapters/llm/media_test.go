@@ -73,6 +73,7 @@ func TestLiveModelsReadPictures(t *testing.T) { // LA-04, PT-05
 	models := map[string]*Model{
 		"ember": NewMeta(cfg.MetaAPIKey, "muse-ember-1.1", Price{}),
 		"haiku": NewClaude(cfg.ClaudeAPIKey, "claude-haiku-5-5", Price{}),
+		"luna":  NewOpenAI(cfg.OpenAIAPIKey, "gpt-6-luna", Price{}),
 	}
 	for name, model := range models {
 		t.Run(name, func(t *testing.T) {

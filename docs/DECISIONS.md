@@ -49,6 +49,16 @@ Judges score the reasons behind choices. Each entry says what we chose, what we 
 
 Ember and Haiku each missed the amount paid in a purchase dispute. Haiku also missed a receiving account every time, so Go must search for ids as well. Spark is too slow to read every message when a city minute is 9 seconds.
 **Files:** the same models read PDFs, scans, photos (JPEG, PNG, WebP, GIF) and plain text, so we need no separate OCR. On 1 Jan 2027 both read an invented Bangla receipt picture, a tilted and noisy scanned PDF and a photo of a notice with every checked fact right (`LIVE_MODELS=1 go test -run Live ./internal/adapters/llm`). Ember took 4 to 7 s, Haiku 3 to 4 s. Sound and video are refused, because neither API takes them.
+**Third choice, optional:** OpenAI's `gpt-6-luna` ($0.10 in, $0.01 cached, $0.50 out) is asked only when Meta and Claude both fail, and only when `OPENAI_API_KEY` is set. It has its own request format (`internal/adapters/llm/openai.go`). It is not measured yet.
+**What it cost:** our test runs until 2 PM on 1 Jan 2027 took 324 requests for 78 cases and $0.078 in all, so about $0.001 a case. The largest problem (`test-8`, 9 cases) cost $0.012.
+
+- No model is asked for tracing, judging, choosing a rule or freezing. Models only read messages and files, answer questions and write replies.
+- Output is 73% of Ember's cost, so effort is low and replies are two to five sentences.
+- The stable text stands first in every request, so the provider can cache it. Cached text was 32% of Ember's input and lowered its cost by about 11%.
+- Bank rules are extracted once, before the runs, and are part of the program.
+- A second model starts when the first needs more than 3.5 s. This costs a little more and keeps a slow model from delaying a freeze.
+
+**Limit of these numbers:** a request that we abandon is saved with a cost of $0, because we never see its usage. The provider may still charge for it. There were 51, which is at most about $0.015 more.
 **Limit:** a small test, written by us. Handwriting is not tested.
 
 ## 9. Prepare bank documents before a run

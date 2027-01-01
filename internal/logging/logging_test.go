@@ -20,6 +20,19 @@ func TestPrivateValuesNeverReachTheLog(t *testing.T) {
 	}
 }
 
+func TestPhonesAreHiddenHoweverTheyAreWritten(t *testing.T) {
+	for _, number := range []string{"+880 1712345678", "+880 1712-345678", "017-1234-5678", "01712 345 678", "0 1712 345678", "1712345678", "+88 01712 345678", "০১৭১২ ৩৪৫ ৬৭৮", "১৭১২৩৪৫৬৭৮"} {
+		if got := mask("call " + number + " now"); strings.ContainsAny(got, "5678৫৬৭৮") {
+			t.Errorf("%s became %q", number, got)
+		}
+	}
+	for _, plain := range []string{"TX-1712345", "1,45,000 Tk", "2027-01-01 12:30:45", "cost 0.13456789012", "test-runner:cfca4ebc:R-47:1", "case 13 of 45 in run 6789"} {
+		if got := mask(plain); got != plain {
+			t.Errorf("%q became %q", plain, got)
+		}
+	}
+}
+
 func TestOrdinaryValuesStayReadable(t *testing.T) {
 	var out bytes.Buffer
 	New(&out).Info("freeze requested", "account", "NB-9001", "transfer", "TX-5550001", "amount", 50000)

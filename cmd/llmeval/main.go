@@ -77,6 +77,9 @@ func main() {
 	if cfg.ClaudeAPIKey != "" {
 		models = append(models, llm.NewClaude(cfg.ClaudeAPIKey, "claude-haiku-5-5", llm.Price{Input: 0.10, CacheRead: 0.01, Output: 0.50}))
 	}
+	if cfg.OpenAIAPIKey != "" {
+		models = append(models, llm.NewOpenAI(cfg.OpenAIAPIKey, "gpt-6-luna", llm.Price{Input: 0.10, CacheRead: 0.01, Output: 0.50}))
+	}
 	if cfg.MetaAPIKey != "" {
 		models = append(models,
 			llm.NewMeta(cfg.MetaAPIKey, "muse-spark-1.3", llm.Price{Input: 1.25, CacheRead: 0.15, Output: 4.25}),

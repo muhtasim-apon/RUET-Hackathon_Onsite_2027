@@ -14,8 +14,15 @@ import (
 
 const hidden = "[hidden]"
 
-// phone matches Bangladeshi mobile numbers, also partly masked ones and ones in Bangla digits.
-var phone = regexp.MustCompile(`(?:\+?(?:88|৮৮))?[0০][1১][0-9Xx০-৯]{3}[- ]?[0-9Xx০-৯]{6}`)
+// phone matches Bangladeshi mobile numbers, also partly masked ones and ones in Bangla
+// digits. The second form has spaces or dashes anywhere. The third has no leading zero.
+var phone = regexp.MustCompile(`(?:\+?(?:88|৮৮))?[0০][1১][0-9Xx০-৯]{3}[- ]?[0-9Xx০-৯]{6}` +
+	`|(?:\+?(?:88|৮৮)[- ]?)?[0০][- ]?[1১][- ]?[3-9৩-৯Xx](?:[- ]?[0-9Xx০-৯]){8}` +
+	`|১[- ]?[৩-৯](?:[- ]?[০-৯]){8}`)
+
+// bare is a number without its zero in Latin digits. It must stand alone, so that
+// decimals and longer numbers stay readable.
+var bare = regexp.MustCompile(`(^|[^\w.])1[- ]?[3-9](?:[- ]?[0-9]){8}\b`)
 
 var bearer = regexp.MustCompile(`(?i)bearer\s+\S+`)
 
@@ -45,5 +52,6 @@ func hidePrivate(_ []string, a slog.Attr) slog.Attr {
 }
 
 func mask(s string) string {
-	return bearer.ReplaceAllString(phone.ReplaceAllString(s, hidden), hidden)
+	s = bare.ReplaceAllString(phone.ReplaceAllString(s, hidden), "${1}"+hidden)
+	return bearer.ReplaceAllString(s, hidden)
 }

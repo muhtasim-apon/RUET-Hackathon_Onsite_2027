@@ -132,6 +132,9 @@ func models(cfg config.Config) (*llm.Reader, error) {
 	if cfg.ClaudeAPIKey != "" {
 		list = append(list, llm.NewClaude(cfg.ClaudeAPIKey, "claude-haiku-5-5", llm.Price{Input: 0.10, CacheRead: 0.01, Output: 0.50}))
 	}
+	if cfg.OpenAIAPIKey != "" { // the last resort
+		list = append(list, llm.NewOpenAI(cfg.OpenAIAPIKey, "gpt-6-luna", llm.Price{Input: 0.10, CacheRead: 0.01, Output: 0.50}))
+	}
 	return llm.NewReader(list...)
 }
 
